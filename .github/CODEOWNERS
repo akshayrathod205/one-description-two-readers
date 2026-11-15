@@ -1,10 +1,47 @@
-# Replace @YOUR-GITHUB-USERNAME with real handles, then remove the leading "#".
-# The integration owner reviews shared files.
-# /.claude/        @YOUR-GITHUB-USERNAME
-# /.github/        @YOUR-GITHUB-USERNAME
-# /pyproject.toml  @YOUR-GITHUB-USERNAME
-# /uv.lock         @YOUR-GITHUB-USERNAME
-# /Makefile        @YOUR-GITHUB-USERNAME
-# /CLAUDE.md       @YOUR-GITHUB-USERNAME
-# /configs/        @YOUR-GITHUB-USERNAME
-# /src/odtr/contracts.py @YOUR-GITHUB-USERNAME
+# Who is asked to review changes to which files (TEAM.md §2 and §4).
+# The last matching line wins, so specific paths come after general ones.
+#
+# Members: WS-0 and WS-C Akshay (@akshayrathod205), WS-A Samarth (@sam-is-in-the-states),
+# WS-B Ganesh (@Ganesh-U), WS-D Ackshay (@Ackshay206).
+
+# --- Shared infrastructure: integration owner (WS-0) ---
+/.claude/                      @akshayrathod205
+/.github/                      @akshayrathod205
+/pyproject.toml                @akshayrathod205
+/uv.lock                       @akshayrathod205
+/Makefile                      @akshayrathod205
+/CLAUDE.md                     @akshayrathod205
+/README.md                     @akshayrathod205
+/configs/                      @akshayrathod205
+/prompts/                      @akshayrathod205
+/src/odtr/cli.py               @akshayrathod205
+/src/odtr/config.py            @akshayrathod205
+/src/odtr/manifest.py          @akshayrathod205
+/docs/decisions.md             @akshayrathod205
+# Contracts: changes also need all four approvals (PR template checklist).
+/src/odtr/contracts.py         @akshayrathod205
+
+# --- WS-A: data and views (Samarth) ---
+/src/odtr/data.py              @sam-is-in-the-states
+/src/odtr/views.py             @sam-is-in-the-states
+/prompts/gen_*.txt             @sam-is-in-the-states
+/docs/data_audit.md            @sam-is-in-the-states
+/docs/status/WS-A.md           @sam-is-in-the-states
+
+# --- WS-B: retrieval and pools (Ganesh) ---
+/src/odtr/retrieval.py         @Ganesh-U
+/src/odtr/pools.py             @Ganesh-U
+/docs/replication.md           @Ganesh-U
+/docs/status/WS-B.md           @Ganesh-U
+
+# --- WS-C: selection and serving (Akshay) ---
+/src/odtr/selection.py         @akshayrathod205
+/slurm/                        @akshayrathod205
+/docs/serving.md               @akshayrathod205
+/docs/status/WS-C.md           @akshayrathod205
+
+# --- WS-D: analysis and decoupled views (Ackshay) ---
+/src/odtr/analysis/            @Ackshay206
+/results/                      @Ackshay206
+/docs/pilot.md                 @Ackshay206
+/docs/status/WS-D.md           @Ackshay206
