@@ -1,0 +1,9 @@
+{
+  "algorithm": "sha256",
+  "created_at": "2026-11-15T16:15:57+00:00",
+  "digest": "c91305407c5a7f84ff0e1a8d8e9747044a22acb291ed39f55e1040123f7894ed",
+  "files": {
+    "dev.jsonl": "054a092e00d7db92ee852f7e27f480809d201b632df0532f2f98042a049e11c1",
+    "test.jsonl": "db6db37fda65f65979d8d1208ffa76a3f59267509a4e5f96e2b23a383db8cdb4"
+  }
+}

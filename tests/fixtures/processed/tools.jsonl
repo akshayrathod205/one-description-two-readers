@@ -1,0 +1,20 @@
+{"category": "web", "d0_text": "Get the weather forecast for a city for the next 7 days. Parameters: city (string), units (metric or imperial).", "name": "get_weather_forecast", "tool_id": "t01"}
+{"category": "web", "d0_text": "Daily weather data such as temperature and precipitation for a latitude and longitude.", "name": "open_meteo_daily", "tool_id": "t02"}
+{"category": "web", "d0_text": "Search recent news articles by keyword and date range.", "name": "search_news", "tool_id": "t03"}
+{"category": "web", "d0_text": "Convert an amount between two currencies using current exchange rates.", "name": "currency_convert", "tool_id": "t04"}
+{"category": "web", "d0_text": "Find flights between two airports on a given date.", "name": "flight_search", "tool_id": "t05"}
+{"category": "web", "d0_text": "Search hotels in a city by check-in and check-out dates.", "name": "hotel_search", "tool_id": "t06"}
+{"category": "web", "d0_text": "Get the latest stock price for a ticker symbol.", "name": "stock_quote", "tool_id": "t07"}
+{"category": "code", "d0_text": "Execute a Python code snippet in a sandbox and return what it prints.", "name": "run_python", "tool_id": "t08"}
+{"category": "code", "d0_text": "Check Python source code for style errors with a linter.", "name": "lint_python", "tool_id": "t09"}
+{"category": "code", "d0_text": "Test a regular expression against an input string and return the matches.", "name": "regex_test", "tool_id": "t10"}
+{"category": "code", "d0_text": "Run a read-only SQL query against a SQLite database file.", "name": "sql_query", "tool_id": "t11"}
+{"category": "code", "d0_text": "Validate a JSON document against a JSON Schema.", "name": "json_validate", "tool_id": "t12"}
+{"category": "code", "d0_text": "Summarize the changes in a git diff.", "name": "git_diff_summary", "tool_id": "t13"}
+{"category": "code", "d0_text": "Format source code in Python, JavaScript or Go with a standard formatter.", "name": "format_code", "tool_id": "t14"}
+{"category": "customized", "d0_text": "Create an event in the user's calendar with a title, start time and duration.", "name": "create_calendar_event", "tool_id": "t15"}
+{"category": "customized", "d0_text": "Send an email to a recipient with a subject and body.", "name": "send_email", "tool_id": "t16"}
+{"category": "customized", "d0_text": "Set a reminder that notifies the user at a given time.", "name": "set_reminder", "tool_id": "t17"}
+{"category": "customized", "d0_text": "Order food from a restaurant for delivery to the user's address.", "name": "order_food", "tool_id": "t18"}
+{"category": "customized", "d0_text": "Book a taxi ride from a pickup location to a destination.", "name": "book_ride", "tool_id": "t19"}
+{"category": "customized", "d0_text": "Translate text from one language to another.", "name": "translate_text", "tool_id": "t20"}

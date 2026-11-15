@@ -1,0 +1,59 @@
+{
+  "backend": "mock (no model; fixtures only)",
+  "completed_at": "2026-11-15T16:15:57.967196Z",
+  "condition_id": "unified/d0/overlap",
+  "config": {
+    "base": {
+      "data_paths": {
+        "cache": "cache",
+        "indexes": "indexes",
+        "pools": "pools",
+        "processed": "processed",
+        "raw": "raw",
+        "splits": "splits",
+        "views": "views"
+      },
+      "global_seed": 6983,
+      "k": 10,
+      "retrieval": {},
+      "runs_dir": "runs",
+      "selection": {
+        "card_template": "prompts/card_template.txt",
+        "max_tokens": 64,
+        "system_prompt": "prompts/selector_system.txt",
+        "temperature": 0
+      },
+      "views": {}
+    },
+    "run": {
+      "index_view": "d0",
+      "pool_type": "retrieved",
+      "prompt_view": "d0",
+      "retriever": "overlap",
+      "selector": "mock",
+      "split": "dev"
+    }
+  },
+  "config_hash": "77109f14348c697f08fed4304021f9763547d6fc637f4178c7bdb665678cfdce",
+  "created_at": "2026-11-15T16:15:57.964417Z",
+  "data_hashes": {
+    "pools/retrieved/overlap/d0/dev.jsonl": "ce5e01180744e1878edd59519e37453bee7481d56e599a2aed9ac24247f35c30",
+    "splits/dev.jsonl": "f8598a82718b8526aa4151b43f792da54e7842b4d2d53754789678d82fc35f90",
+    "views/d0.parquet": "59a8346f7caf35c820cc8098179d09ea5fbfdf597de45181e300faee588be39e"
+  },
+  "git_commit": "fixture",
+  "hardware": {
+    "cpu": "fixture"
+  },
+  "models": {},
+  "n_expected": 6,
+  "owner": "fixture",
+  "run_id": "dev__unified__d0__overlap__mock__t0",
+  "seeds": {
+    "global_seed": 6983
+  },
+  "selector": "mock",
+  "selector_revision": "mock",
+  "status": "complete",
+  "trial_id": 0
+}

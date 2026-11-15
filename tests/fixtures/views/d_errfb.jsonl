@@ -1,0 +1,20 @@
+{"n_words": 21, "name": "get_weather_forecast", "text": "Get the weather forecast for a city for the next 7 days. Parameters: city (string), units (metric or imperial). (stub rewrite)", "tool_id": "t01"}
+{"n_words": 15, "name": "open_meteo_daily", "text": "Daily weather data such as temperature and precipitation for a latitude and longitude. (stub rewrite)", "tool_id": "t02"}
+{"n_words": 11, "name": "search_news", "text": "Search recent news articles by keyword and date range. (stub rewrite)", "tool_id": "t03"}
+{"n_words": 12, "name": "currency_convert", "text": "Convert an amount between two currencies using current exchange rates. (stub rewrite)", "tool_id": "t04"}
+{"n_words": 11, "name": "flight_search", "text": "Find flights between two airports on a given date. (stub rewrite)", "tool_id": "t05"}
+{"n_words": 12, "name": "hotel_search", "text": "Search hotels in a city by check-in and check-out dates. (stub rewrite)", "tool_id": "t06"}
+{"n_words": 11, "name": "stock_quote", "text": "Get the latest stock price for a ticker symbol. (stub rewrite)", "tool_id": "t07"}
+{"n_words": 15, "name": "run_python", "text": "Execute a Python code snippet in a sandbox and return what it prints. (stub rewrite)", "tool_id": "t08"}
+{"n_words": 12, "name": "lint_python", "text": "Check Python source code for style errors with a linter. (stub rewrite)", "tool_id": "t09"}
+{"n_words": 14, "name": "regex_test", "text": "Test a regular expression against an input string and return the matches. (stub rewrite)", "tool_id": "t10"}
+{"n_words": 12, "name": "sql_query", "text": "Run a read-only SQL query against a SQLite database file. (stub rewrite)", "tool_id": "t11"}
+{"n_words": 10, "name": "json_validate", "text": "Validate a JSON document against a JSON Schema. (stub rewrite)", "tool_id": "t12"}
+{"n_words": 9, "name": "git_diff_summary", "text": "Summarize the changes in a git diff. (stub rewrite)", "tool_id": "t13"}
+{"n_words": 14, "name": "format_code", "text": "Format source code in Python, JavaScript or Go with a standard formatter. (stub rewrite)", "tool_id": "t14"}
+{"n_words": 16, "name": "create_calendar_event", "text": "Create an event in the user's calendar with a title, start time and duration. (stub rewrite)", "tool_id": "t15"}
+{"n_words": 13, "name": "send_email", "text": "Send an email to a recipient with a subject and body. (stub rewrite)", "tool_id": "t16"}
+{"n_words": 13, "name": "set_reminder", "text": "Set a reminder that notifies the user at a given time. (stub rewrite)", "tool_id": "t17"}
+{"n_words": 13, "name": "order_food", "text": "Order food from a restaurant for delivery to the user's address. (stub rewrite)", "tool_id": "t18"}
+{"n_words": 13, "name": "book_ride", "text": "Book a taxi ride from a pickup location to a destination. (stub rewrite)", "tool_id": "t19"}
+{"n_words": 9, "name": "translate_text", "text": "Translate text from one language to another. (stub rewrite)", "tool_id": "t20"}

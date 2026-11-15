@@ -92,13 +92,18 @@ class RunConfig(BaseModel):
 
     @property
     def condition_id(self) -> str:
-        """Readable condition label, e.g. `unified/dfull/bm25`, `oracle/d0_pad`,
-        `split/d0+dcon/qwen3-emb-0.6b`."""
-        if self.pool_type == "oracle":
-            return f"oracle/{self.prompt_view}"
-        if self.index_view == self.prompt_view:
-            return f"unified/{self.prompt_view}/{self.retriever}"
-        return f"split/{self.index_view}+{self.prompt_view}/{self.retriever}"
+        return make_condition_id(self.pool_type, self.index_view, self.prompt_view, self.retriever)
+
+
+def make_condition_id(
+    pool_type: str, index_view: str | None, prompt_view: str, retriever: str | None
+) -> str:
+    """Readable condition label: `unified/dfull/bm25`, `oracle/d0_pad`, `split/d0+dcon/bm25`."""
+    if pool_type == "oracle":
+        return f"oracle/{prompt_view}"
+    if index_view == prompt_view:
+        return f"unified/{prompt_view}/{retriever}"
+    return f"split/{index_view}+{prompt_view}/{retriever}"
 
 
 class ResolvedConfig(BaseModel):

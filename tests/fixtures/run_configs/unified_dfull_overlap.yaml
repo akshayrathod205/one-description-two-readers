@@ -1,0 +1,6 @@
+index_view: dfull
+prompt_view: dfull
+retriever: overlap
+pool_type: retrieved
+selector: mock
+split: dev

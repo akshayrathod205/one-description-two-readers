@@ -1,0 +1,60 @@
+{
+  "backend": "mock (no model; fixtures only)",
+  "completed_at": "2026-11-15T16:15:57.949180Z",
+  "condition_id": "oracle/dfull",
+  "config": {
+    "base": {
+      "data_paths": {
+        "cache": "cache",
+        "indexes": "indexes",
+        "pools": "pools",
+        "processed": "processed",
+        "raw": "raw",
+        "splits": "splits",
+        "views": "views"
+      },
+      "global_seed": 6983,
+      "k": 10,
+      "retrieval": {},
+      "runs_dir": "runs",
+      "selection": {
+        "card_template": "prompts/card_template.txt",
+        "max_tokens": 64,
+        "system_prompt": "prompts/selector_system.txt",
+        "temperature": 0
+      },
+      "views": {}
+    },
+    "run": {
+      "index_view": null,
+      "pool_type": "oracle",
+      "prompt_view": "dfull",
+      "retriever": null,
+      "selector": "mock",
+      "split": "dev"
+    }
+  },
+  "config_hash": "27aedbed903f225b84056a85fdb67cbc31151899e9d910c7544cad8a3c34e4b7",
+  "created_at": "2026-11-15T16:15:57.944478Z",
+  "data_hashes": {
+    "pools/oracle/MANIFEST.json": "f07d43895daef6138b40d959ae64c0e7aab38dd72c02f2d2bc2f168e49343765",
+    "pools/oracle/dev.jsonl": "054a092e00d7db92ee852f7e27f480809d201b632df0532f2f98042a049e11c1",
+    "splits/dev.jsonl": "f8598a82718b8526aa4151b43f792da54e7842b4d2d53754789678d82fc35f90",
+    "views/dfull.parquet": "4befdd9dd320eebd52385bb32e139835aa4282ad47633e363d1caf349009594d"
+  },
+  "git_commit": "fixture",
+  "hardware": {
+    "cpu": "fixture"
+  },
+  "models": {},
+  "n_expected": 6,
+  "owner": "fixture",
+  "run_id": "dev__oracle__dfull__mock__t0",
+  "seeds": {
+    "global_seed": 6983
+  },
+  "selector": "mock",
+  "selector_revision": "mock",
+  "status": "complete",
+  "trial_id": 0
+}

@@ -1,0 +1,15 @@
+{
+  "backend": "mock (no model; fixtures only)",
+  "completion_tokens": 8,
+  "condition_id": "oracle/d0",
+  "n_failures": 1,
+  "n_parse_failures": 1,
+  "n_records": 6,
+  "prompt_tokens": 1062,
+  "run_id": "dev__oracle__d0__mock__t0",
+  "selector": "mock",
+  "selector_revision": "mock",
+  "total_tokens": 1070,
+  "trial_id": 0,
+  "wall_clock_s": 0.001573
+}
