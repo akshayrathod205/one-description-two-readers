@@ -61,12 +61,13 @@ Anything else in these files goes through a GitHub issue to the integration owne
 
 Fill in names here and in `.github/CODEOWNERS`:
 
-| Role | Member |
-|---|---|
-| WS-A | |
-| WS-B | |
-| WS-C | |
-| WS-D | |
+| Role | Member | GitHub |
+|---|---|---|
+| WS-0 (integration owner) | Akshay | @akshayrathod205 |
+| WS-A | Samarth | @sam-is-in-the-states |
+| WS-B | Ganesh | @Ganesh-U |
+| WS-C | Akshay | @akshayrathod205 |
+| WS-D | Ackshay | @Ackshay206 |
 
 Every member builds code and every member owns at least two experiments. Every member writes the results subsection for the experiments they own.
 
