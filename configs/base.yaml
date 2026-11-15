@@ -1,0 +1,38 @@
+# Fixed settings inherited by every run (PLAN.md §3, Rule 1).
+# A run config may set only: index_view, prompt_view, retriever, pool_type, selector, split.
+# odtr.config rejects any other key. After `make freeze`, configs/FROZEN.json hashes this file,
+# so any edit blocks test-split runs until the team re-freezes (Rule 4).
+
+# Candidates shown to the selector per query.
+k: 10
+
+# Root seed for splits, pool shuffles, and bootstrap resamples. Arbitrary; fixed before the freeze.
+global_seed: 6983
+
+selection:
+  # Rule 5: greedy decoding, no sampling, no retries.
+  temperature: 0
+  # Proposed; confirmed together with the parse rule in DEC-9.
+  max_tokens: 64
+  # Repo-relative. Protected files: changes go through the integration owner.
+  system_prompt: prompts/selector_system.txt
+  card_template: prompts/card_template.txt
+
+# Relative to $ODTR_DATA_ROOT (TEAM.md §5: no shared disk, nobody hard-codes paths).
+data_paths:
+  raw: raw
+  processed: processed
+  splits: splits
+  views: views
+  indexes: indexes
+  cache: cache
+  pools: pools
+
+# Repo-relative and gitignored (Rule 10). One directory per run.
+runs_dir: runs
+
+# Owned by WS-A until the freeze: concatenation templates for the deterministic views (Phase 3a).
+views: {}
+
+# Owned by WS-B until the freeze: retriever settings (Phase 4).
+retrieval: {}

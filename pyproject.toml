@@ -12,6 +12,9 @@ dependencies = [
     "typer>=0.12",
 ]
 
+[project.scripts]
+odtr = "odtr.cli:app"
+
 [dependency-groups]
 dev = [
     "pytest>=8",

@@ -1,0 +1,26 @@
+# Pinned model revisions (PLAN.md §3, Rule 6). Never "main" or "latest".
+#
+# Each entry is keyed by the short name used in run configs and records, e.g. `qwen3-1.7b`:
+#
+#   qwen3-1.7b:
+#     model_id: <Hugging Face repo ID or provider model ID>
+#     revision: <40-character Hugging Face commit hash>   # or, when no hash exists:
+#     snapshot: <exact API snapshot ID>                   # (API model, hosted endpoint)
+#     backend: <e.g. vllm, or the hosted provider>
+#     backend_version: <exact version>
+#     precision: <e.g. bf16, or the provider's stated precision>
+#
+# odtr.config.load_models() rejects entries that are missing these fields or are not pinned.
+# Owners add their own entries, with integration-owner review (TEAM.md §2).
+
+# WS-C: Qwen3 selectors (thinking disabled).
+selectors: {}
+
+# WS-C: API reference model (DEC-2).
+api: {}
+
+# WS-B: dense embedders.
+embedders: {}
+
+# WS-A: generator for d0_queries, dcon, d_errfb (DEC-5).
+generator: {}
