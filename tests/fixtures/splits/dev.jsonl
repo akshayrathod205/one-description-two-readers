@@ -1,0 +1,6 @@
+{"category": "code", "gold_ids": ["t08"], "labeled_tool_id": "t08", "query_id": "q05", "split": "dev", "text": "Run this Python snippet and tell me what it prints: print(sum(range(10)))", "tooleq_covered": false}
+{"category": "code", "gold_ids": ["t10"], "labeled_tool_id": "t10", "query_id": "q06", "split": "dev", "text": "Does the regular expression ^[0-9]{3}-[0-9]{4}$ match 555-1234?", "tooleq_covered": true}
+{"category": "customized", "gold_ids": ["t20"], "labeled_tool_id": "t20", "query_id": "q10", "split": "dev", "text": "How do you say hello in Japanese?", "tooleq_covered": false}
+{"category": "customized", "gold_ids": ["t16"], "labeled_tool_id": "t16", "query_id": "q09", "split": "dev", "text": "Email Sam the meeting notes with the subject Notes.", "tooleq_covered": false}
+{"category": "web", "gold_ids": ["t03"], "labeled_tool_id": "t03", "query_id": "q02", "split": "dev", "text": "Show me the latest news headlines about electric vehicles.", "tooleq_covered": false}
+{"category": "web", "gold_ids": ["t04"], "labeled_tool_id": "t04", "query_id": "q03", "split": "dev", "text": "How many euros is 250 US dollars right now?", "tooleq_covered": false}

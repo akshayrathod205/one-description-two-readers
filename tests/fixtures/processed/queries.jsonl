@@ -1,0 +1,10 @@
+{"category": "web", "gold_tool_ids": ["t01"], "query_id": "q01", "text": "What will the weather be like in Boston this weekend?"}
+{"category": "web", "gold_tool_ids": ["t03"], "query_id": "q02", "text": "Show me the latest news headlines about electric vehicles."}
+{"category": "web", "gold_tool_ids": ["t04"], "query_id": "q03", "text": "How many euros is 250 US dollars right now?"}
+{"category": "web", "gold_tool_ids": ["t05", "t06"], "query_id": "q04", "text": "Find a flight to Denver on May 3 and a hotel near downtown."}
+{"category": "code", "gold_tool_ids": ["t08"], "query_id": "q05", "text": "Run this Python snippet and tell me what it prints: print(sum(range(10)))"}
+{"category": "code", "gold_tool_ids": ["t10"], "query_id": "q06", "text": "Does the regular expression ^[0-9]{3}-[0-9]{4}$ match 555-1234?"}
+{"category": "code", "gold_tool_ids": ["t14"], "query_id": "q07", "text": "Reformat this messy JavaScript function with a standard formatter."}
+{"category": "customized", "gold_tool_ids": ["t17"], "query_id": "q08", "text": "Remind me to call mom at 6pm."}
+{"category": "customized", "gold_tool_ids": ["t16"], "query_id": "q09", "text": "Email Sam the meeting notes with the subject Notes."}
+{"category": "customized", "gold_tool_ids": ["t20"], "query_id": "q10", "text": "How do you say hello in Japanese?"}

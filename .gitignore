@@ -6,9 +6,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Project data and run logs (never in git)
-data/
-runs/
+# Project data and run logs (never in git). Anchored to the repo root so that
+# tests/fixtures/runs/ and results/ stay tracked.
+/data/
+/runs/
 
 # Secrets and local settings
 .env

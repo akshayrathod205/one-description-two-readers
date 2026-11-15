@@ -1,0 +1,4 @@
+prompt_view: dfull
+pool_type: oracle
+selector: mock
+split: dev

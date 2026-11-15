@@ -1,0 +1,15 @@
+{
+  "backend": "mock (no model; fixtures only)",
+  "completion_tokens": 8,
+  "condition_id": "unified/d0/overlap",
+  "n_failures": 1,
+  "n_parse_failures": 1,
+  "n_records": 6,
+  "prompt_tokens": 1064,
+  "run_id": "dev__unified__d0__overlap__mock__t0",
+  "selector": "mock",
+  "selector_revision": "mock",
+  "total_tokens": 1072,
+  "trial_id": 0,
+  "wall_clock_s": 0.000912
+}

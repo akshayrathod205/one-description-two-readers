@@ -1,0 +1,3 @@
+{"category": "code", "gold_ids": ["t14"], "labeled_tool_id": "t14", "query_id": "q07", "split": "test", "text": "Reformat this messy JavaScript function with a standard formatter.", "tooleq_covered": false}
+{"category": "customized", "gold_ids": ["t17", "t15"], "labeled_tool_id": "t17", "query_id": "q08", "split": "test", "text": "Remind me to call mom at 6pm.", "tooleq_covered": true}
+{"category": "web", "gold_ids": ["t01", "t02"], "labeled_tool_id": "t01", "query_id": "q01", "split": "test", "text": "What will the weather be like in Boston this weekend?", "tooleq_covered": true}
