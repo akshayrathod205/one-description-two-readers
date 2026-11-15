@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Project data and run logs (never in git)
+data/
+runs/
+
+# Secrets and local settings
+.env
+.claude/settings.local.json
+
+# OS
+.DS_Store

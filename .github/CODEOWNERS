@@ -1,0 +1,10 @@
+# Replace @YOUR-GITHUB-USERNAME with real handles, then remove the leading "#".
+# The integration owner reviews shared files.
+# /.claude/        @YOUR-GITHUB-USERNAME
+# /.github/        @YOUR-GITHUB-USERNAME
+# /pyproject.toml  @YOUR-GITHUB-USERNAME
+# /uv.lock         @YOUR-GITHUB-USERNAME
+# /Makefile        @YOUR-GITHUB-USERNAME
+# /CLAUDE.md       @YOUR-GITHUB-USERNAME
+# /configs/        @YOUR-GITHUB-USERNAME
+# /src/odtr/contracts.py @YOUR-GITHUB-USERNAME
