@@ -5,7 +5,7 @@ export
 RUNS ?= runs
 OUT ?= results
 
-.PHONY: setup test lint format pipeline-fixtures data views retrieve pools run analyze freeze
+.PHONY: setup test lint format pipeline-fixtures pilot-inputs data views retrieve pools run analyze freeze
 
 setup:
 	uv sync
@@ -24,6 +24,13 @@ format:
 # Whole pipeline on fixtures in a temporary directory: CPU only, no network.
 pipeline-fixtures:
 	uv run python tests/fixtures/pipeline.py
+
+# Copy the committed pilot pools and generated views into $ODTR_DATA_ROOT (TEAM.md §5, DEC-13).
+pilot-inputs:
+	@test -n "$(ODTR_DATA_ROOT)" || (echo "set ODTR_DATA_ROOT in .env" && exit 1)
+	@test -d results/pilot/data || (echo "nothing to copy: results/pilot/data/ does not exist yet" && exit 1)
+	mkdir -p "$(ODTR_DATA_ROOT)"
+	cp -R results/pilot/data/. "$(ODTR_DATA_ROOT)/"
 
 # Stage targets. Pass stage options with ARGS="...".
 data:

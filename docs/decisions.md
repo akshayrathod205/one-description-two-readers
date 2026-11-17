@@ -2,79 +2,106 @@
 
 One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team agrees at a sync.
 
+"Proposed" means the entry is written but the team has not yet agreed to it. Proposals for FP3 are on the agenda of the team meeting on 2026-11-17. Change the status to "decided" once agreed.
+
 ## DEC-1: Compute and inference backend
-- Status: open
-- Owner:
-- Decision:
-- Why:
+- Status: open (FP3 part proposed)
+- Owner: WS-C
+- Decision: FP3 pilot runs on local Ollama, with 4-bit Qwen3-8B and Qwen3-1.7B (the Rule 6 exception). Reported FP4 runs: open, pending the professor's answer on the university GPU cluster (asked 2026-11-17).
+- Why: FP3 is due 2026-11-23 (target: submit 2026-11-22). The pilot is about 1,320 calls, which a 16 GB laptop can handle, and FP3 doesn't treat pilot numbers as findings.
 - Date:
 
 ## DEC-2: API reference model
-- Status: open
-- Owner:
-- Decision:
+- Status: open (deferred until after FP3)
+- Owner: WS-C
+- Decision: The team has Gemini API access. FP3 includes only a small Gemini check (about 60 calls) to measure cost per call. The model and snapshot for the full API block are chosen after FP3.
 - Why:
 - Date:
 
 ## DEC-3: Dense retriever for oracle and split pools
-- Status: open
-- Owner:
-- Decision:
-- Why:
+- Status: proposed
+- Owner: WS-B
+- Decision: Qwen3-Embedding-0.6B, for both the oracle pools and the split-condition pools.
+- Why: `PLAN.md` §5: Tool-Embed was trained on expanded documents, so the general embedder is the neutral choice. It also runs on an M-series Mac.
 - Date:
 
 ## DEC-4: Query instructions for the dense embedders
-- Status: open
-- Owner:
+- Status: open (after FP3; belongs to the replication gate)
+- Owner: WS-B
 - Decision:
 - Why:
 - Date:
 
 ## DEC-5: Generator LLM for generated views
-- Status: open
-- Owner:
-- Decision:
+- Status: open (FP3 part proposed)
+- Owner: WS-A
+- Decision: For the FP3 pilot, local Qwen3-8B on Ollama, generating `d0_queries` and `dcon` only for the tools in the pilot pools (a few hundred calls). If that is too slow, use Gemini. The generator for full-catalog generation is chosen after FP3.
 - Why:
 - Date:
 
 ## DEC-6: Selector whose dev failures feed the error-feedback rewrite
-- Status: open
-- Owner:
+- Status: open (after FP3)
+- Owner: WS-A with WS-C
 - Decision:
 - Why:
 - Date:
 
 ## DEC-7: Definition of dfull
-- Status: open
-- Owner:
-- Decision:
+- Status: open (WS-A decides by 2026-11-18)
+- Owner: WS-A
+- Decision: Use Tool-REX's released expanded document if it exists; otherwise, our concatenation of `d0` and the four fields with Tool-REX's template.
 - Why:
 - Date:
 
 ## DEC-8: Length-matched padding scheme
-- Status: open
-- Owner:
+- Status: open (WS-A decides by 2026-11-19)
+- Owner: WS-A
 - Decision:
 - Why:
 - Date:
 
 ## DEC-9: Output parse rule
-- Status: open
-- Owner:
-- Decision:
-- Why:
+- Status: proposed
+- Owner: WS-C
+- Decision: Strip whitespace, quotes, and backticks, then match exactly against the candidate names. If none matches, use a case-insensitive match, but only if it is unique. Anything else is a parse failure, scored incorrect and kept. Used untuned for the FP3 pilot; fixed after the DEC-6 run and frozen at the freeze.
+- Why: the proposal in `PLAN.md` §5.
 - Date:
 
 ## DEC-10: Where raw traces live for FP4
-- Status: open
-- Owner:
+- Status: open (after FP3; FP3 sample records go in `results/pilot/`)
+- Owner: WS-D
 - Decision:
+- Note: `PLAN.md` §5 still lists a Hugging Face dataset as one option. The team dropped Hugging Face for sharing files during the work (DEC-13); whether it stays an option for publishing FP4 traces is still to decide. Revisit the options list when deciding DEC-10.
 - Why:
 - Date:
 
 ## DEC-11: Agentic scope
-- Status: open
-- Owner:
+- Status: parked until after FP3
+- Owner: WS-0
 - Decision:
 - Why:
+- Date:
+
+## DEC-12: FP3 pilot scope
+- Status: proposed
+- Owner: team
+- Decision:
+  - **Queries:** the `pilot` split, 30 dev queries (10 per category), one trial each.
+  - **Selectors:** Qwen3-8B and Qwen3-1.7B on local Ollama.
+  - **Retrievers:** BM25 and Qwen3-Embedding-0.6B.
+  - **Conditions:** 22 runs per selector (`PLAN.md` Phase 9), plus a Gemini check of about 60 calls.
+  - **Rule 8 pilot exception:** `d0_queries` and `dcon` cover only the pilot tools.
+  - **No freeze for FP3.** The freeze moves to M4.
+  - **Repo:** made public before submission.
+- Why: FP3 asks for a harness and a pilot of at least 10 tasks per condition, not the full experiment or the freeze.
+- Date:
+
+## DEC-13: How data moves between members
+- Status: proposed
+- Owner: team
+- Decision: Git only, with no artifact store (Hugging Face was dropped).
+  - Code is shared through git, and each member rebuilds cheap stages locally with `make`.
+  - Small outputs that are slow to rebuild (pilot pools, pilot generated views, pilot records) are committed under `results/pilot/`, and `make pilot-inputs` copies them into `$ODTR_DATA_ROOT`.
+  - Large files stay on each machine.
+- Why: Setting up a storage service costs time we don't have. The only expensive outputs that others need are small.
 - Date:

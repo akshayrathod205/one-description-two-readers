@@ -13,6 +13,36 @@ You own the LLM side of the system: the compute decision (DEC-1), model serving 
 
 **Decisions you own**: DEC-1 (compute and inference backend, team, due end of M2), DEC-2 (API model, team), DEC-9 (parser, team; fixed after the DEC-6 run, formally frozen at M4); DEC-6 with WS-A.
 
+## FP3 sprint — do this first
+
+FP3 is due Monday, November 23, and we aim to submit on Sunday, November 22. Until it is submitted, this section takes priority over the milestone tasks below, which resume after FP3. Pilot spec: `PLAN.md` Phase 9. Handoff dates: `TEAM.md` §3.
+
+| Day | Task | Done when |
+|---|---|---|
+| Tue 17 | Ollama serving Qwen3-8B and Qwen3-1.7B (4-bit) through its OpenAI-compatible API, with thinking disabled and checked on a few calls. Pin each model's Ollama tag and digest in the `snapshot` field of `configs/models.yaml`. Write `docs/serving.md` → **HO-4 (FP3 scope)** | WS-A can call the endpoint from `docs/serving.md` alone |
+| Wed 18 | Review S-6 with WS-D | You've told WS-0 "OK" or listed changes |
+| Wed 18 | Parser (DEC-9, recorded as proposed) with every edge case from `PLAN.md` Phase 6. OpenAI-compatible client with token and latency capture. Card renderer | Parser and client tests pass |
+| Thu 19 | Runner: async with bounded concurrency; resume, with the kill-and-restart test; `pilot` split reading the dev pools; the Rule 8 pilot check (refuse a pool tool missing from the prompt view). Pilot block in `configs/matrix.yaml` and the expansion command → **HO-5 (FP3 scope)** | The fixture pipeline runs through the real client against Ollama |
+| Fri 20 | `make pilot-inputs`, then the pilot runs (22 per selector) as soon as the pools land. The Gemini check (about 60 calls; key in `.env` only) | Every run's manifest says complete, or its failure is recorded |
+| Sat 21 | Finish runs. Copy the pilot records to `results/pilot/runs/` → **HO-9 (FP3 scope)**. Write the report sections: system and conditions (architecture diagram, model IDs, settings), and with WS-D the FP4 plan | Drafts are in the shared report |
+
+If your laptop has less than 16 GB of RAM, hand the run commands to the member with the most RAM; the README must be enough for them.
+
+**Deferred until after FP3, not dropped:**
+- DEC-1 and the GPU backend (vLLM), after the professor's answer;
+- E-C1 prompt tuning, the DEC-6 run, and DEC-2;
+- Slurm templates;
+- E-C2 and E-C3.
+
+**FP3 dependencies**
+
+| Task | Needs | From | Until it is delivered |
+|---|---|---|---|
+| Everything | HO-0 (FP3 scope) frozen contracts | WS-0 | Build against the draft contracts and fixtures; expect small changes |
+| Pilot runs | HO-2 and HO-3 (FP3 scope); rebuild the data and views locally with `make data views` | WS-A | Test the runner on fixtures |
+| Pilot runs | HO-6 + HO-8 (FP3 scope) pools | WS-B | Test the runner on fixture pools; do not build pools yourself |
+| Oracle and split runs with `d0_queries` or `dcon` | HO-7 (FP3 scope) | WS-A | Run the other conditions first |
+
 ## Dependencies
 
 Handoff IDs (HO-0 to HO-14) refer to the register in `TEAM.md` §7. Before each task, check that every handoff it needs is listed under **Delivered** in the producer's status file in `docs/status/`. If one is missing, warn the human, name the handoff and its owner, and use only the fallback listed here. Never build the missing piece yourself.
@@ -24,7 +54,7 @@ Handoff IDs (HO-0 to HO-14) refer to the register in `TEAM.md` §7. Before each 
 | Everything | HO-0 bootstrapped repo, frozen contracts | WS-0 | — |
 | Runner on real dev data (M3) | HO-2 splits, HO-3 `d0` view | WS-A | Run against fixtures; do not write loaders or views |
 | E-C1 prompt tuning and the DEC-6 run (M3) | HO-6 oracle pools frozen | WS-B | Tune nothing yet; test the client and parser on fixture pools. Do not build pools yourself |
-| Pilot serving and the API-model check (M4) | HO-8 retrieved pools | WS-B | Check the API client on oracle pools only |
+| Pilot recheck on the DEC-1 backend and the API-model check (M4) | HO-8 retrieved pools | WS-B | Check the API client on oracle pools only |
 | E-C3 API block (M5) | HO-14 freeze, HO-8, HO-12 | team, WS-B | — |
 | E-C2 model-scale analysis (M6) | HO-13 analysis library, and the completed E-A2 and E-B3 runs | WS-D, WS-A, WS-B | Draft the comparison table layout |
 
@@ -37,7 +67,7 @@ Handoff IDs (HO-0 to HO-14) refer to the register in `TEAM.md` §7. Before each 
 - Take over DEC-1 from the integration owner's notes. Pursue university cluster access, but don't wait on it: by the end of M2, propose a backend for generation and all reported runs, with a cost estimate for any paid option (generation is about 130k calls; selection about 22k calls per open selector).
 
 ### M2 — Components on fixtures
-- A local development endpoint: llama.cpp or Ollama serving a quantized Qwen3-1.7B through the OpenAI-compatible API, documented in `docs/serving.md`. Use it to build and test the client, parser, and runner. Nothing run on it is reported.
+- A local development endpoint: llama.cpp or Ollama serving a quantized Qwen3-1.7B through the OpenAI-compatible API, documented in `docs/serving.md`. Use it to build and test the client, parser, and runner. The FP3 pilot also runs on it, reported only as a pilot (Rule 6 exception). Nothing run on it is reported in FP4.
 - Once DEC-1 is decided: the reported-run backend (vLLM on a GPU, or the hosted endpoint), with the backend version and precision pinned in `configs/models.yaml` and documented in `docs/serving.md`. Verify that thinking is disabled for Qwen3 on it. Slurm templates only if DEC-1 provides a Slurm cluster.
 - Client with token usage and latency capture; card renderer; parser per the proposed DEC-9 rule, with unit tests for every edge case in `PLAN.md` Phase 6.
 - Runner: config whitelist, oracle manifest check, test-split lock, bounded async concurrency, resumability. Test the kill-and-restart case.
@@ -50,8 +80,8 @@ Handoff IDs (HO-0 to HO-14) refer to the register in `TEAM.md` §7. Before each 
 - **DEC-6 run**: the DEC-6 selector, with the tuned prompt, on the `d0` prompt view of the dev oracle pool. Hand the failures to WS-A for `d_errfb`. From this point the selector prompt and parser stay fixed; if either must change, the DEC-6 run and `d_errfb` are redone.
 - Propose DEC-2 with a cost estimate.
 
-### M4 — Pilot and freeze (FP3)
-- Serve Qwen3-8B on the DEC-1 backend for the pilot. Run a small API-model check on dev to confirm the client and parser work with it.
+### M4 — Error-feedback view and freeze (after FP3)
+- Serve Qwen3-8B on the DEC-1 backend, and rerun a few FP3 pilot conditions on it to confirm the client, parser, and timings carry over. Run the API-model check with the DEC-2 model.
 - Lead the freeze review of prompts and parser.
 
 ### M5 — Full runs
@@ -76,4 +106,4 @@ Handoff IDs (HO-0 to HO-14) refer to the register in `TEAM.md` §7. Before each 
 - E-C3 complete; E-C2 analysis and results subsection drafted.
 
 ## Kickoff prompt for Claude Code
-> Read CLAUDE.md, PLAN.md, TEAM.md, and workstreams/WS-C_selection_serving.md. You are working on WS-C only. Follow the session protocol in CLAUDE.md: read every file in docs/status/ first, and check the Dependencies table in your workstream file before each task. If a handoff you need is not delivered, warn me, name its owner, and use only the listed fallback; never build another workstream's component. Edit only the files listed under "Files you own" plus their tests, with the exceptions in `TEAM.md` §2. Update docs/status/WS-C.md before you finish. Never commit, push, or run gh: end with a summary and a suggested commit message, and I will review and commit. The repo is already bootstrapped: start with the M1 tasks, then replace the stub in your module with the real implementation.
+> Read CLAUDE.md, PLAN.md, TEAM.md, and workstreams/WS-C_selection_serving.md. You are working on WS-C only. Follow the session protocol in CLAUDE.md: read every file in docs/status/ first, and check the Dependencies table in your workstream file before each task. If a handoff you need is not delivered, warn me, name its owner, and use only the listed fallback; never build another workstream's component. Edit only the files listed under "Files you own" plus their tests, with the exceptions in `TEAM.md` §2. Update docs/status/WS-C.md before you finish. Never commit, push, or run gh: end with a summary and a suggested commit message, and I will review and commit. The repo is already bootstrapped. Start with the "FP3 sprint" section of your workstream file: it takes priority over the milestone tasks until FP3 is submitted.

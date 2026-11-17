@@ -35,6 +35,7 @@ Every command goes through the `odtr` CLI. The `Makefile` wraps the common ones:
 | `make test`, `make lint`, `make format` | tests, style check, auto-format |
 | `make pipeline-fixtures` | the whole pipeline on fixtures; CI runs it on every PR |
 | `make data`, `make views`, `make retrieve`, `make pools` | one pipeline stage each; pass options with `ARGS="..."` |
+| `make pilot-inputs` | copies the committed pilot pools and generated views from `results/pilot/data/` into `$ODTR_DATA_ROOT` |
 | `make run RUN=<run config>` | one selector run; logs go to `runs/` |
 | `make analyze RUNS=<dir>` | tables from run logs into `results/` |
 | `uv run odtr --help` | every command, including ones without a make target |
