@@ -1,29 +1,44 @@
 # Status — WS-0 (Integration and bootstrap)
-Last updated: 2026-11-15 by Akshay (Claude Code session)
+Last updated: 2026-11-17 by Akshay (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
-- Bootstrap Part 2 merged to `main` (PR #1: configs, `config.py`, `manifest.py`, `cli.py`; PR #2: draft contracts S-1 to S-7, fixtures, stage stubs, `make pipeline-fixtures` in CI). Every member can clone and run `make setup test lint pipeline-fixtures`.
-- HO-0 is **not yet delivered**: it also needs the contracts reviewed by each producer and frozen at M1 onboarding.
+- Bootstrap Part 2 merged to `main`:
+  - PR #1: configs, `config.py`, `manifest.py`, `cli.py`.
+  - PR #2: draft contracts S-1 to S-7, fixtures, stage stubs, `make pipeline-fixtures` in CI.
+- Part 3 merged (PR #3): README setup and branch workflow, names table, `CODEOWNERS` active.
+- HO-0 is **not yet delivered**. It needs the contract review by all four, the `pilot` split, and the freeze. Due Wed 2026-11-18 (`TEAM.md` §3).
 
 ## In progress
-- Bootstrap Part 3 and onboarding prep — branch `ws-0/bootstrap-3.1` — files: `README.md` (setup with `.env`, commands, branch workflow), `TEAM.md` (names table), `.github/CODEOWNERS` (active, per `TEAM.md` §2/§4), `docs/status/WS-0.md`
+- FP3 replanning, on branch `ws-0/plan-changes`. Files:
+  - `PLAN.md`: FP3 note in §0, `pilot` split, Rule 6/8/10 pilot exceptions, DEC-12 and DEC-13, Phase 9 rewritten.
+  - `TEAM.md`: FP3 sprint section in §3, git-only data sharing in §5, daily check-in, HO-1 dropped.
+  - All five workstream files: an FP3 sprint section in A–D, HO-1 removed, kickoff prompts updated.
+  - `docs/decisions.md`: FP3 proposals.
+  - `Makefile`: `make pilot-inputs`.
 
 ## Blocked
 - None.
 
 ## Done (internal, not handoffs)
-- Workstreams assigned: WS-A Samarth (@sam-is-in-the-states), WS-B Ganesh (@Ganesh-U), WS-C Akshay (@akshayrathod205), WS-D Ackshay (@Ackshay206); Akshay is also WS-0.
-- `.gitignore` anchored (`/data/`, `/runs/`) so `tests/fixtures/runs/` and `results/` are tracked.
+- Workstreams assigned: WS-A Samarth (@sam-is-in-the-states), WS-B Ganesh (@Ganesh-U), WS-C Akshay (@akshayrathod205), WS-D Ackshay (@Ackshay206). Akshay is also WS-0.
+- `.gitignore` anchored (`/data/`, `/runs/`), so `tests/fixtures/runs/` and `results/` are tracked.
+- HO-1 (the artifact store) dropped in favour of git only (DEC-13).
 
 ## On hold (team decisions)
-- DEC-1 (compute backend, owner WS-C): waiting on the GPU discussion with the professor. Due end of M2.
-- DEC-11 (agentic scope): no email sent; the professor gave no feedback on the FP2 design. Treated as no objection so far, not as resolved; the fallback is the agent-loop extension in `PLAN.md` §5.
-- HO issues on the GitHub board: skipped for now; `docs/status/` tracks the handoffs.
+- DEC-1, the reported-run backend: waiting on the professor's answer about the GPU cluster (asked 2026-11-17). The FP3 pilot doesn't wait for it.
+- DEC-11 (agentic scope): parked until after FP3.
+- HO issues on the GitHub board: skipped; `docs/status/` tracks the handoffs.
 
 ## Notes for next session
-- By hand (Akshay): protect `main` on GitHub (require PRs and the `check` status; require one approval once the team is added). Leave "Require review from Code Owners" off: the integration owner can't approve their own PRs on shared files. `TEAM.md` §4 still says branch protection requires a code-owner review; reconcile at M1 onboarding.
-- Invite the three collaborators after this PR merges; `CODEOWNERS` only requests reviews from people who have write access.
-- M1 onboarding: each producer reviews their seams in `src/odtr/contracts.py` (WS-A: S-1 to S-3; WS-B: S-4, S-5; WS-C and WS-D: S-6; WS-D: S-7). Apply requested changes and freeze the contracts in one PR with all four approvals; then list HO-0 under Delivered.
-- Open contract questions for that review: lowercase categories; Tool-REX `tags` as a list; pool file layout; api_subset runs read the test pools; oracle records have null `retriever`/`index_view`; long-format S-7 tables; keep or drop the `--trial-id` flag; no retries means transient errors are permanent failures.
-- Pilot records in `results/pilot/` vs Rule 10 and DEC-10 (WS-D): record the decision in `docs/decisions.md`.
+- After the 2026-11-17 meeting: change the agreed entries in `docs/decisions.md` from "proposed" to "decided", and adjust the plan for anything the team changed.
+- Contract freeze PR (HO-0, Wed 18). Collect each member's review and include:
+  - the `pilot` split: add it to `Split` in `contracts.py` and to `RunConfig.split` in `config.py`. Pilot runs read the dev pools, the way `api_subset` reads the test pools;
+  - the open questions from earlier: lowercase categories; Tool-REX tags as a list; pool layout; oracle records with null `retriever` and `index_view`; long-format S-7; keep `--trial-id`; no retries.
+- WS-0 FP3 tasks:
+  - README: how to run each condition and get the metric summaries (Sat 21);
+  - before submitting: make the repo public, check that no keys or data are in it, and build the zip.
+- Ollama pins already pass `load_models`: use the `snapshot` field with tag plus digest. No code change needed.
+- `docs/data_audit.md` with data-source notes (bootstrap Part 3) was never written. WS-A now creates it on Tue 17.
+- DEC-10 (FP4 trace release, WS-D): `PLAN.md` §5 still lists "a Hugging Face dataset" as an option. Hugging Face was dropped only for file sharing (DEC-13). Revisit that option list with the team when DEC-10 comes up after FP3.
+- By hand (Akshay): protect `main` (require PRs and the `check` status). Leave "Require review from Code Owners" off. `TEAM.md` §4 still says it is required; reconcile later.

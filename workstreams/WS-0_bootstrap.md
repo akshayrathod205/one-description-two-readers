@@ -45,7 +45,7 @@ Add only the libraries these steps need (pydantic, pyyaml, and typer are already
 
 - Pyserini and the JDK in CI: when WS-B starts Phase 4.
 - `configs/matrix.yaml`: WS-C, Phase 6.
-- The artifact store (HO-1): a private Hugging Face dataset repo with `make pull` and `make push`, before M3, when real data first moves between members.
+- ~~The artifact store (HO-1)~~: dropped. Data moves through git (DEC-13, `TEAM.md` §5), with `make pilot-inputs` for the committed pilot files.
 
 ## Done when
 

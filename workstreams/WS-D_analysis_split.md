@@ -13,6 +13,31 @@ You define what a run record is, turn records into every number in the paper, an
 
 **Decisions you own**: DEC-10 (trace hosting).
 
+## FP3 sprint — do this first
+
+FP3 is due Monday, November 23, and we aim to submit on Sunday, November 22. Until it is submitted, this section takes priority over the milestone tasks below, which resume after FP3. Pilot spec: `PLAN.md` Phase 9. Handoff dates: `TEAM.md` §3.
+
+| Day | Task | Done when |
+|---|---|---|
+| Wed 18 | Review S-6 with WS-C, and S-7, in `src/odtr/contracts.py`. Check that every field FP3 lists is present: task ID, condition, trial ID, model and configuration, final output, errors, timestamps, tokens | You've told WS-0 "OK" or listed changes |
+| Wed 18 | Synthetic-log generator (records that validate against S-6, with known answers) | Generator tests pass |
+| Thu 19 | Pilot scoring per run from records only: records, errors, parse failures, Acc_orc or Acc_ret, Recall@10 on the pilot queries (from `gold_ranks`), mean prompt tokens, mean latency, wall-clock. Tested on synthetic logs | Scoring tests pass with known answers |
+| Thu 19 | Pilot tables in `report.py`: one table per block (unified, oracle, split), one row per condition and selector. An FP4 estimate: calls × measured time and cost per call | `make analyze` on synthetic logs writes the tables |
+| Fri 20 | Metric check: a seeded sample of 20 records across conditions, written as a sheet a person fills in (raw output, parsed tool, correct?). Start on the first real records | The sheet is ready |
+| Sat 21 | `make analyze RUNS=results/pilot/runs OUT=results/pilot` on the real records → **HO-13 (FP3 scope)**. Finish the metric check. Write `docs/pilot.md` and the report sections "Logging and metrics" and "Pilot results". Collect everyone's readiness lines | Drafts are in the shared report |
+
+**Deferred until after FP3, not dropped:**
+- the bootstrap, McNemar, fixed/broken counts, decomposition, and trend analyses, and the H1–H3 tables;
+- E-D1 and E-D2;
+- DEC-10.
+
+**FP3 dependencies**
+
+| Task | Needs | From | Until it is delivered |
+|---|---|---|---|
+| Everything | HO-0 (FP3 scope) frozen contracts | WS-0 | Build against the draft contracts and fixtures; expect small changes |
+| Pilot tables and `docs/pilot.md` | HO-9 (FP3 scope) pilot records | WS-C | Build and test everything on synthetic logs |
+
 ## Dependencies
 
 Handoff IDs (HO-0 to HO-14) refer to the register in `TEAM.md` §7. Before each task, check that every handoff it needs is listed under **Delivered** in the producer's status file in `docs/status/`. If one is missing, warn the human, name the handoff and its owner, and use only the fallback listed here. Never build the missing piece yourself.
@@ -25,7 +50,6 @@ Handoff IDs (HO-0 to HO-14) refer to the register in `TEAM.md` §7. Before each 
 | Scoring and statistics (M2) | nothing beyond HO-0 | — | Build and test entirely on synthetic logs |
 | Retrieval-stage analyses: fixed/broken at retrieval, decomposition (M2–M3) | HO-8 retrieval cache (S-4) | WS-B | Use synthetic retrieval caches that match S-4 |
 | E-D1 statistics dry run (M3) | HO-9 real dev logs | WS-C | Run on synthetic logs with realistic variance |
-| Pilot report (M4) | pilot runs from WS-A, WS-B, and WS-C | WS-A, WS-B, WS-C | Prepare the report generator on synthetic logs |
 | E-D2 split cells (M5) | HO-5 runner, HO-8 pools for `d0` and `dfull` on the DEC-3 retriever, HO-14 freeze | WS-C, WS-B, team | Prepare run configs only; do not write a runner |
 | M6 cross-cutting analysis | all M5 blocks complete | WS-A, WS-B, WS-C | Analyze blocks as they finish |
 
@@ -47,8 +71,8 @@ Handoff IDs (HO-0 to HO-14) refer to the register in `TEAM.md` §7. Before each 
 ### M3 — Integration on real data
 - **E-D1 (statistics dry run)**: run the full analysis on the first real dev logs. Estimate the smallest detectable difference in Acc_orc at n=600 from the observed dev variance, and report it to the team. If expected effects look smaller than that, the team needs to know before the freeze, not after.
 
-### M4 — Pilot and freeze (FP3)
-- Write `docs/pilot.md` from the pilot runs: Recall@10 and Acc_orc per view, fixed/broken counts, parse failures, tokens, and wall-clock time and compute cost per run (for budgeting M5).
+### M4 — Error-feedback view and freeze (after FP3)
+- Add the fixed/broken counts to `docs/pilot.md`, and the pilot recheck on the DEC-1 backend. Update the M5 budget (wall-clock and compute cost per run) from those numbers.
 
 ### M5 — Full runs
 - **E-D2 (2×3 split experiment, H3)**: the four split cells (index ∈ {d0, dfull} × prompt ∈ {d0, dfull, dcon}, minus the two unified cells WS-B already runs) on the DEC-3 retriever's pool, for Qwen3-1.7B, 4B, and 8B, test split. 2,400 calls per selector.
@@ -73,4 +97,4 @@ Handoff IDs (HO-0 to HO-14) refer to the register in `TEAM.md` §7. Before each 
 - E-D2 complete; H3 and Discussion drafted; traces released.
 
 ## Kickoff prompt for Claude Code
-> Read CLAUDE.md, PLAN.md, TEAM.md, and workstreams/WS-D_analysis_split.md. You are working on WS-D only. Follow the session protocol in CLAUDE.md: read every file in docs/status/ first, and check the Dependencies table in your workstream file before each task. If a handoff you need is not delivered, warn me, name its owner, and use only the listed fallback; never build another workstream's component. Edit only the files listed under "Files you own" plus their tests, with the exceptions in `TEAM.md` §2. Update docs/status/WS-D.md before you finish. Never commit, push, or run gh: end with a summary and a suggested commit message, and I will review and commit. The repo is already bootstrapped: start with the M1 tasks, then replace the stub in your module with the real implementation.
+> Read CLAUDE.md, PLAN.md, TEAM.md, and workstreams/WS-D_analysis_split.md. You are working on WS-D only. Follow the session protocol in CLAUDE.md: read every file in docs/status/ first, and check the Dependencies table in your workstream file before each task. If a handoff you need is not delivered, warn me, name its owner, and use only the listed fallback; never build another workstream's component. Edit only the files listed under "Files you own" plus their tests, with the exceptions in `TEAM.md` §2. Update docs/status/WS-D.md before you finish. Never commit, push, or run gh: end with a summary and a suggested commit message, and I will review and commit. The repo is already bootstrapped. Start with the "FP3 sprint" section of your workstream file: it takes priority over the milestone tasks until FP3 is submitted.

@@ -6,6 +6,8 @@ Technical spec for the experiment harness described in FP2. Written to be read b
 
 ## 0. How to use this file (instructions to Claude Code)
 
+**FP3 comes first.** FP3 is due Monday, November 23, 2026; the team aims to submit on Sunday, November 22. Until it is submitted, every session works from the **FP3 sprint** section at the top of its workstream file; Phase 9 defines the pilot, and `TEAM.md` §3 lists the sprint handoffs. Nothing in this file is dropped: work the sprint defers resumes after FP3.
+
 This is the technical spec. It is built by four people working in parallel, so it is not executed top to bottom. `TEAM.md` says who builds what and when. The repo is bootstrapped first by the integration owner alone (`workstreams/WS-0_bootstrap.md`); after that, each member works from their own workstream file in `workstreams/`. Every Claude Code session reads three files: this one, `TEAM.md`, and one workstream file.
 
 1. Read this whole file, `TEAM.md`, and your workstream file before writing any code.
@@ -30,7 +32,7 @@ Every identifier in these documents has one prefix, so no two kinds can be confu
 | Decision | `DEC-` + number | DEC-3 | `PLAN.md` §5. The dev run defined by DEC-6 is "the DEC-6 run" |
 | Handoff | `HO-` + number | HO-6 | `TEAM.md` §7 (handoff register) |
 | Seam (hand-off file format) | `S-` + number | S-5 | `TEAM.md` §1 |
-| Milestone | `M` + number | M3 | `TEAM.md` §3: M0 bootstrap, M1 onboarding, M2 components on fixtures, M3 integration, M4 pilot and freeze (FP3), M5 full runs, M6 analysis and paper |
+| Milestone | `M` + number | M3 | `TEAM.md` §3: the FP3 sprint (current priority), then M0 bootstrap, M1 onboarding, M2 components on fixtures, M3 integration, M4 error-feedback view and freeze, M5 full runs, M6 analysis and paper |
 | Component | "Phase" + number, always spelled out | Phase 3b | `PLAN.md` §6. A phase is a piece of the system, not a point in time |
 | Hard rule | "Rule" + number | Rule 4 | `PLAN.md` §3 |
 | Section reference | file name + `§` + number | `TEAM.md` §5 | always name the file, even inside the same file |
@@ -51,7 +53,7 @@ Claude Code never changes git history or anything on GitHub. It edits files in t
 - anything that records or publishes work: `git add`, `git commit`, `git push`, `git tag`;
 - anything that rewrites or moves history or discards changes: `git rebase`, `git merge`, `git pull`, `git reset`, `git revert`, `git cherry-pick`, `git stash`, `git checkout`, `git switch`, `git restore`, `git clean`;
 - the GitHub CLI (`gh`) for anything: no PRs, issues, comments, or API calls;
-- `make push` (uploads artifacts to the shared store) or `make freeze` (Rule 4 makes freezing a human action).
+- `make freeze` (Rule 4 makes freezing a human action).
 
 Where these documents say a change "goes in a PR" or "becomes an issue", Claude Code prepares it and the member carries it out. When a task needs one of the commands above, Claude Code stops and asks the member to run it.
 
@@ -72,7 +74,7 @@ Every Claude Code session follows this, every time.
 
 **At the end of a session**
 5. Update your own workstream's status file, and only that file. Record what you finished, what you delivered (with paths and manifest hashes for data artifacts), what is in progress (with branch and files touched), what is blocked and on which handoff, and notes for the next session.
-6. Do not commit. Give the member a handoff summary: the files you changed and why, the tests you ran and their results, anything the member should check by hand in the diff, a suggested commit message (`ws-b: <what changed>`, naming any HO-, DEC-, or S- IDs involved), and a suggested PR description. Any data artifact that needs `make push` is listed for the member to upload. The member reviews `git diff`, commits the work and the status update together, and opens the PR. A handoff counts as delivered only once that PR is merged to `main`.
+6. Do not commit. Give the member a handoff summary: the files you changed and why, the tests you ran and their results, anything the member should check by hand in the diff, a suggested commit message (`ws-b: <what changed>`, naming any HO-, DEC-, or S- IDs involved), and a suggested PR description. Any small output that belongs in `results/pilot/` (`TEAM.md` §5) is listed for the member to commit. The member reviews `git diff`, commits the work and the status update together, and opens the PR. A handoff counts as delivered only once that PR is merged to `main`.
 7. Never edit another workstream's status file. If it looks wrong, tell the human.
 
 ---
@@ -104,7 +106,7 @@ Three research questions (from FP2):
 - **Equivalence labels**: ToolEQ (Zhu et al., 2026, arXiv 2609.08327). Functionally equivalent tools per query. Gold set G(q) = labeled tool ∪ ToolEQ equivalents.
 
 ### Models
-- **Selectors**: Qwen/Qwen3-1.7B, Qwen/Qwen3-4B, Qwen/Qwen3-8B, thinking mode disabled, served through an OpenAI-compatible endpoint on the backend chosen in DEC-1 (vLLM on a GPU, or a hosted endpoint). Local quantized serving is for development only. One API reference model (see decision DEC-2), run on a fixed 200-query subset of test.
+- **Selectors**: Qwen/Qwen3-1.7B, Qwen/Qwen3-4B, Qwen/Qwen3-8B, thinking mode disabled, served through an OpenAI-compatible endpoint on the backend chosen in DEC-1 (vLLM on a GPU, or a hosted endpoint). Local quantized serving is for development and the FP3 pilot only (Rule 6). One API reference model (see decision DEC-2), run on a fixed 200-query subset of test.
 - **Retrievers**: BM25 (Pyserini, default parameters); Qwen/Qwen3-Embedding-0.6B (general dense); Lux1997/Tool-Embed-0.6B (tool-specialized dense). Dense retrieval uses a FAISS inner-product index over L2-normalized embeddings.
 
 ### Splits
@@ -112,6 +114,7 @@ Three research questions (from FP2):
 - **Dev**: 300 queries (100 per category). Used only for prompt tuning and the error-feedback rewrite.
 - **Test**: 600 queries (200 per category), disjoint from dev. All reported results.
 - **API subset**: fixed 200 queries drawn from test.
+- **Pilot**: 30 queries drawn from dev (10 per category, seeded with `global_seed`), used only for the FP3 pilot (Phase 9). Runs on `pilot` read the dev pools, filtered, the same way `api_subset` runs read the test pools.
 - Retrieval metrics are computed over all ToolRet queries.
 
 ### The nine description views
@@ -149,11 +152,11 @@ These protect the validity of the study. Code must enforce them, not just follow
 3. **Generated text never sees test queries.** Per-tool generation receives tool documentation only (plus, for `d_errfb`, the rewriting guidelines), and asserts that its inputs contain no query IDs or query text from any split. The only step that reads queries is the `d_errfb` guideline summarizer, which reads dev-split failures and asserts that none of its inputs are test or API-subset query IDs.
 4. **Test split is locked.** The runner refuses `split=test` unless `configs/FROZEN.json` exists and its hashes (over `prompts/`, `configs/base.yaml`, `configs/models.yaml`, all view files, and `src/odtr/selection.py`, which contains the parser) match the current files. Any change to these after the freeze, including a runner bug fix, requires a re-freeze through the all-member sign-off checklist. Freezing is a human action (`make freeze`).
 5. **Decoding is fixed.** Temperature 0, greedy, fixed `max_tokens`, no sampling, no retries. An unparseable output is logged as a parse failure and scored incorrect.
-6. **Everything pinned.** Every model (selector, embedder, generator) is pinned by Hugging Face commit hash or exact API snapshot ID in `configs/models.yaml`. No `main`, no `latest`. The inference backend, its version, and the weight precision or quantization are part of the pin. Every reported run of a given model uses the same backend and precision; runs on a local development backend are never reported or compared with them.
+6. **Everything pinned.** Every model (selector, embedder, generator) is pinned by Hugging Face commit hash or exact API snapshot ID in `configs/models.yaml`. No `main`, no `latest`. The inference backend, its version, and the weight precision or quantization are part of the pin. Every reported run of a given model uses the same backend and precision; runs on a local development backend are never reported or compared with them. *FP3 exception:* the pilot (Phase 9) runs on local Ollama with 4-bit weights, pinned in the `snapshot` field by Ollama tag and digest. Those records are reported in FP3 as a pilot only, and never compared with FP4 runs.
 7. **One call, one record.** Every selector call writes exactly one JSONL record (schema in Phase 7). All metrics and analyses are computed from these logs and the retrieval cache, never from in-memory state.
-8. **Tool names never change.** The view builder asserts that the set of tool IDs and names is identical across all nine views.
+8. **Tool names never change.** The view builder asserts that the set of tool IDs and names is identical across all nine views. *FP3 exception:* for the pilot, `d0_queries` and `dcon` may cover only the tools that appear in some pool of a `pilot` query. They are used only as prompt views (oracle pool and split cells, never as index views). The runner refuses a run whose pool holds a tool missing from its prompt view, and the FP3 report says so. Before the freeze, every view covers the whole catalog.
 9. **No invented facts.** Do not hard-code numbers from papers, repo IDs, or file paths you have not verified. Record sources in `docs/`.
-10. **Large artifacts stay out of git.** Data, indexes, caches, and raw traces go under `data/` and `runs/`, which are gitignored. See DEC-10 for how traces are released for FP4.
+10. **Large artifacts stay out of git.** Data, indexes, caches, and raw traces go under `data/` and `runs/`, which are gitignored. See DEC-10 for how traces are released for FP4. *Exception:* small outputs that are slow to rebuild are committed under `results/pilot/` (`TEAM.md` §5): the pilot pools, the pilot's generated views, and the pilot records. FP3 requires sample records in the repo.
 
 ---
 
@@ -215,6 +218,7 @@ one-description-two-readers/
 ├── data/                       # gitignored: raw/, processed/, splits/, views/, indexes/, cache/, pools/
 ├── runs/                       # gitignored; one dir per run with records.jsonl + manifest.json
 └── results/                    # committed tables and figures
+    └── pilot/                  # FP3: pilot pools, pilot generated views, pilot records and tables
 ```
 
 Layout rules:
@@ -231,17 +235,19 @@ Package name: `odtr`. Python 3.12 (`requires-python = ">=3.12,<3.13"`). Dependen
 
 | ID | Decision | Blocks | Notes |
 |---|---|---|---|
-| DEC-1 | Compute and inference backend for generation and all reported selection runs | Phase 3b (generation), 6 (prompt tuning onward) | Development is local-first (see `TEAM.md` §5); this decision is about the reported runs. Options: the university GPU cluster, free notebook GPUs, or a hosted OpenAI-compatible endpoint serving the open Qwen3 weights. Must be decided by the end of M2, because prompt tuning, the DEC-6 run, and generation all depend on it. A hosted endpoint does not expose weight revisions and may quantize: record the provider, model ID, and stated precision, and say so in the paper. FP2 promised a single fixed server; whatever is chosen must stay the same for all reported runs. |
-| DEC-2 | API reference model and exact snapshot ID | Phase 9 | Chosen before the pilot. Confirm the team has API credits (a chat-app seat is not API access). |
+| DEC-1 | Compute and inference backend for generation and all reported selection runs | Phase 3b (generation), 6 (prompt tuning onward) | Development is local-first (see `TEAM.md` §5); this decision is about the reported runs. Options: the university GPU cluster, free notebook GPUs, or a hosted OpenAI-compatible endpoint serving the open Qwen3 weights. Must be decided by the end of M2, because prompt tuning, the DEC-6 run, and generation all depend on it. A hosted endpoint does not expose weight revisions and may quantize: record the provider, model ID, and stated precision, and say so in the paper. FP2 promised a single fixed server; whatever is chosen must stay the same for all reported runs. The FP3 pilot does not wait for DEC-1: it runs on local Ollama (Rule 6 exception). |
+| DEC-2 | API reference model and exact snapshot ID | Phase 10 | Chosen after FP3. The team has Gemini API access; the FP3 pilot includes only a small Gemini check (about 60 calls) to measure cost per call. Confirm the credits cover the full API block (about 7,400 calls). |
 | DEC-3 | Which dense retriever builds the oracle pool and the split-condition pool | Phase 5 | FP2 says "the D0 dense ranking" and "the dense retriever." Pick one (Qwen3-Embedding-0.6B is the natural choice because Tool-Embed was trained on expanded documents) and use it for both. |
 | DEC-4 | Query instructions for the dense embedders (on/off, exact strings) | Phase 4 | Must match whatever Tool-REX used, or the replication gate will fail. Check their code. |
-| DEC-5 | Generator LLM, revision, and decoding for `d0_queries`, `dcon`, `d_errfb` | Phase 3 | Each generated view needs one call per tool: about 43k calls per view, about 130k total. This is not feasible on a laptop: it runs on the DEC-1 backend or a hosted API, so estimate cost before choosing. Number of example queries: 5 (Re-Invoke). |
+| DEC-5 | Generator LLM, revision, and decoding for `d0_queries`, `dcon`, `d_errfb` | Phase 3 | Each generated view needs one call per tool: about 43k calls per view, about 130k total. This is not feasible on a laptop: it runs on the DEC-1 backend or a hosted API, so estimate cost before choosing. Number of example queries: 5 (Re-Invoke). For the FP3 pilot, only the pilot tools are generated (a few hundred calls; Rule 8 exception), proposed on local Qwen3-8B. |
 | DEC-6 | Which selector's dev failures feed the error-feedback rewrite | Phase 3b | The failures always come from the `d0` prompt view on the dev oracle pool, with the tuned selector prompt. DEC-6 picks the selector (or pools failures across selectors). Once this run is done, the selector prompt and parser do not change before the freeze; if either must, rerun DEC-6 and rebuild `d_errfb`. |
 | DEC-7 | Definition of `dfull`: Tool-REX's released expanded document, or our concatenation of `d0` + four fields | Phase 3 | Use Tool-REX's released document if it exists, for the replication gate. Single-field views must then be built with the same templates. |
 | DEC-8 | Length-matched padding: length unit (words or a fixed tokenizer), filler source, placement | Phase 3 | Must be deterministic per tool and contain no tool-relevant content. |
 | DEC-9 | Output parse rule | Phase 6 | Proposed: strip whitespace, quotes, and backticks, then exact match against candidate names; if none, case-insensitive match that is unique. Fixed after the DEC-6 run, formally frozen at the freeze. |
 | DEC-10 | Where raw traces live for FP4 | Phase 10 | Options: Git LFS, a Hugging Face dataset, or Zenodo. FP4 requires raw traces, seeds, and model versions to be available. |
-| DEC-11 | Agentic scope: whether to add an agent-loop experiment | Phase 6, FP3 | The core study is a single tool-selection decision, by FP2 design. The deliverables ask for "an agentic AI system" in FP3. WS-0 asks the instructor whether the single-decision selector satisfies that. If not, the candidate extension is a short agent loop with `search_tools`, `select_tool`, and `no_suitable_tool`, reported separately from the controlled study, as a "Changes since FP2" item in FP4. |
+| DEC-11 | Agentic scope: whether to add an agent-loop experiment | Phase 6, FP3 | The core study is a single tool-selection decision, by FP2 design. The deliverables ask for "an agentic AI system" in FP3. WS-0 asks the instructor whether the single-decision selector satisfies that. If not, the candidate extension is a short agent loop with `search_tools`, `select_tool`, and `no_suitable_tool`, reported separately from the controlled study, as a "Changes since FP2" item in FP4. Parked by the team until after FP3. |
+| DEC-12 | FP3 pilot scope | Phase 9 | Proposed: the `pilot` split (30 dev queries), the conditions in Phase 9, local Ollama selectors, a small Gemini check, the Rule 8 pilot exception, and no freeze for FP3. |
+| DEC-13 | How data moves between members | every handoff | Proposed: git only, with no artifact store. Code is shared through git, and each member rebuilds cheap stages locally with `make`. Small outputs that are slow to rebuild are committed under `results/pilot/` (`TEAM.md` §5). |
 
 ---
 
@@ -286,6 +292,7 @@ Tasks
 Acceptance — **GATE**
 - `docs/data_audit.md` complete with every question answered or explicitly marked "not found."
 - Stop and report. The human resolves DEC-7 and reviews ToolEQ coverage before Phase 2. (Tool-REX's reported retrieval numbers and DEC-4 belong to Phase 4.)
+- *FP3 sprint:* answer questions 1, 3, 5, and 6 first. The team skims the audit at the daily check-in, and splits and static views do not wait for a separate review. The rest of the audit is finished after FP3.
 
 ### Phase 2 — Splits and gold sets
 
@@ -310,6 +317,7 @@ Phase 3b: generated views (`d0_queries`, `dcon`, then `d_errfb`)
 - Prompts in `prompts/gen_*.txt`. Inputs are tool documentation only (Rule 3: assert this).
 - `d_errfb` depends on Phase 6 dev runs: the DEC-6 selector's failures with the `d0` prompt view on the dev oracle pool are summarized into revised rewriting guidelines, which are then applied once to every tool. Build `d0_queries` and `dcon` first; build `d_errfb` after that dev run. It may land after the pilot, but it must exist, be indexed, and pass validation before the freeze.
 - Spot-check 30 random generated texts per view into the generated-samples section of `docs/data_audit.md` for human review.
+- *FP3 pilot:* generate `d0_queries` and `dcon` only for the tools in the pilot pools (Rule 8 exception), on the local Ollama endpoint, with the generator pinned the same way as the selectors. Commit the generated files to `results/pilot/`. The 30-sample spot check uses these.
 
 Acceptance
 - All nine views exist and pass validation by the freeze (`d_errfb` may land after the pilot).
@@ -329,8 +337,9 @@ Tasks
 Acceptance — **GATE (replication)**
 The gate has two parts, so the oracle pools are not held up by the `dfull` check:
 - **Part 1 (`d0`)**: our Recall@10 and nDCG@10 for `d0` are within 1 point of the Tool-REX numbers in `docs/replication.md`, for each retriever they report. Passing Part 1 unblocks the oracle pools (Phase 5), since they are built from the `d0` ranking only.
-- **Part 2 (`dfull`)**: the same check for `dfull`. Passing Part 2 is required before any selection run that uses a Tool-REX-derived view on real data, and before the pilot.
+- **Part 2 (`dfull`)**: the same check for `dfull`. Passing Part 2 is required before the freeze, and so before any reported run that uses a Tool-REX-derived view.
 - Write results to `docs/replication.md`. If any value is outside tolerance, stop and report. Do not tune anything to close the gap without human approval.
+- *FP3 sprint:* the gate moves to after FP3. Pilot pools are built without it, and the FP3 report says the replication is still pending. If Pyserini can't be installed within a few hours, the pilot may use a pure-Python BM25, noted in the report. Pyserini returns for the replication.
 
 ### Phase 5 — Candidate pools
 
@@ -355,7 +364,7 @@ All of the following live in `selection.py` (split into a package only per the l
 - Parser: implement the DEC-9 rule. Return `parsed_name` or `None`.
 - Pin selector revisions in `configs/models.yaml`.
 - `configs/matrix.yaml` (the condition grid) and a CLI command in `selection.py` that expands it into run configs.
-- Runner: takes a run config, iterates queries, makes one call per query, writes one record per call (Rule 7). Async with bounded concurrency. Resumable: on restart, skips `(run_id, query_id)` pairs already logged. Refuses `split=test` unless frozen (Rule 4). Verifies the oracle manifest (Rule 2).
+- Runner: takes a run config, iterates queries, makes one call per query, writes one record per call (Rule 7). Async with bounded concurrency. Resumable: on restart, skips `(run_id, query_id)` pairs already logged. Refuses `split=test` unless frozen (Rule 4). Verifies the oracle manifest (Rule 2). For `split=pilot`, reads the dev pools filtered to the pilot queries, and refuses a run whose pool holds a tool missing from the prompt view (the Rule 8 pilot exception).
 - Only if DEC-1 provides a Slurm cluster: `slurm/serve_vllm.sbatch` and `slurm/run.sbatch` templates, parameterized by model and config.
 - Dev runs: prompt tuning happens here, on dev only, and can start as soon as the `d0` oracle pools are frozen. Record each prompt revision in `docs/decisions.md`. Then run the DEC-6 selector with the `d0` prompt view on the dev oracle pool to produce failures for `d_errfb` (back to Phase 3b). After this run, the selector prompt and parser stay fixed (see DEC-6).
 
@@ -407,21 +416,51 @@ In `analysis/report.py`:
 Acceptance
 - `make analyze RUNS=<dir>` regenerates every table and figure from logs alone, deterministically.
 
-### Phase 9 — Pilot and FP3 harness
+### Phase 9 — FP3 pilot and harness
 
-Purpose: show the harness runs end to end and look for the RQ1 signal, before freezing.
+Purpose: show that every condition runs end to end on real data, that the saved records support our metrics, and get time and cost numbers to budget FP4. Pilot results are not findings. FP3 does not require the freeze. Scope is DEC-12; the day-by-day plan is in `TEAM.md` §3.
 
-Tasks
-- Confirm DEC-1 (compute backend, decided at the end of M2) and resolve DEC-2 (API model).
-- Run on the **dev split only** (keep test untouched until freeze):
-  - Conditions: unified `d0`, unified `dfull`, unified `d0_queries`; prompt-only on the oracle pool for the same three views.
-  - Retrievers: BM25 and Tool-Embed-0.6B.
-  - Selector: Qwen3-8B.
-- Produce a short `docs/pilot.md`: Recall@10 and Acc_orc per view, fixed/broken counts, parse-failure rate, prompt tokens, wall-clock time and compute cost per run (needed to budget Phase 10).
-- Look for any view that raises Recall@10 while lowering Acc_orc. Report the result either way; do not change the design in response without the team.
+Setup
+- **Queries**: the `pilot` split, 30 dev queries (10 per category). Every condition uses the same 30, with one trial each. Test stays untouched.
+- **Selectors**: Qwen3-8B (4-bit, needs a 16 GB machine) and Qwen3-1.7B (4-bit), on local Ollama (Rule 6 exception), with thinking disabled. They use the current draft prompt and the proposed DEC-9 parser, untuned.
+- **Retrievers**: BM25 and Qwen3-Embedding-0.6B (the proposed DEC-3), over the static index views. Tool-Embed-0.6B is added after FP3.
+- **API check**: Gemini, with its exact model ID recorded, on 30 queries × 2 conditions (unified `d0` with BM25, and oracle `d0`): about 60 calls. This measures cost per call. It is not the DEC-2 decision.
 
-Acceptance — **GATE**
-- Pilot completes; `docs/pilot.md` written. The team reviews prompts and the parser, then runs `make freeze` to create `configs/FROZEN.json`. This is the FP3 harness.
+Conditions, each selected by a run config (Rule 1) and listed in a pilot block of `configs/matrix.yaml`:
+
+| Block | Cells | Runs per selector |
+|---|---|---|
+| Unified, retrieved pool | `d0`, `d0_func`, `d0_tags`, `d0_whenlim`, `dfull` × {BM25, Qwen3-Embedding-0.6B} | 10 |
+| Prompt-only, oracle pool | `d0`, `d0_func`, `d0_tags`, `d0_whenlim`, `dfull`, `d0_pad`, `d0_queries`, `dcon` | 8 |
+| Split, Qwen3-Embedding-0.6B pool | index {`d0`, `dfull`} × prompt {`d0`, `dfull`, `dcon`}, minus the two unified cells | 4 |
+| **Total** | 22 runs × 30 queries | **660 calls per selector** |
+
+The FP3 report states what is not in the pilot, and why:
+- `d_errfb`: it needs the tuned prompt and the DEC-6 run.
+- Unified runs on `d0_queries` and `dcon`: they need full-catalog generation.
+- Qwen3-4B and Tool-Embed-0.6B: added after FP3.
+
+Outputs
+- Runs write to `runs/` as usual. The pilot records go into `results/pilot/runs/`, next to the pilot pools and generated views (`TEAM.md` §5), and are committed.
+- `make analyze RUNS=results/pilot/runs OUT=results/pilot`. Per condition it reports:
+  - records, errors and parse failures;
+  - Acc_orc or Acc_ret;
+  - Recall@10 on the pilot queries, from the records' gold ranks;
+  - mean prompt tokens, mean latency and wall-clock time.
+- **Metric check** (FP3 item 5): sample 20 records across conditions with a fixed seed. A person checks the parsed tool and the correct/incorrect mark against the raw output. Report the agreement.
+- **`docs/pilot.md`** contains:
+  - the tables;
+  - the metric check;
+  - what broke and what looked unreliable;
+  - the fixes planned before FP4;
+  - the FP4 estimate: calls, time and cost, scaled from the pilot timings and the Gemini cost per call.
+- Look for any view that raises Recall@10 while lowering Acc_orc. Report the result either way. Do not change the design in response without the team.
+
+Acceptance — **GATE (FP3)**
+- Every pilot condition ran on all 30 queries, or its failure is recorded and explained.
+- `docs/pilot.md` is written. The README explains how to set up, run each condition, and get the metric summaries. `results/pilot/` holds sample records.
+- The team reviews the report and submits FP3: the PDF, plus the repo as a zip.
+- The freeze (`make freeze`) moves to M4, after FP3 and before the FP4 full runs. It still needs all nine views, the replication gate, and the tuned prompt and parser.
 
 ### Phase 10 — Full runs (FP4)
 

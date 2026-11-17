@@ -87,13 +87,64 @@ The owner researches the option, writes the entry in `docs/decisions.md`, and ge
 | DEC-8 padding scheme | WS-A |
 | DEC-9 parse rule | WS-C (team; fixed after the DEC-6 run, formally frozen at M4) |
 | DEC-10 trace hosting | WS-D |
-| DEC-11 agentic scope | WS-0 (asks the instructor; team decides) |
+| DEC-11 agentic scope | WS-0 (asks the instructor; team decides; parked until after FP3) |
+| DEC-12 FP3 pilot scope | team |
+| DEC-13 how data moves between members | team |
 
 ---
 
 ## 3. Milestones
 
-Weeks are relative. Map them onto the FP3 and FP4 due dates once the team confirms them.
+The FP3 sprint comes first. After FP3, the deferred parts of M1–M4 continue. Map the weeks onto the FP4 due date once the team confirms it.
+
+### FP3 sprint (November 17–22, buffer November 23) — the current priority
+
+FP3 is due Monday, November 23; we aim to submit on Sunday, November 22, and keep Monday as a buffer. It asks for a working harness and a small pilot (`PLAN.md` Phase 9), not the full experiment or the freeze. Until FP3 is submitted, everyone works from the **FP3 sprint** section at the top of their workstream file. M1–M6 below still describe the full study. The sprint pulls a slice of M1–M4 forward and moves the rest to after FP3; nothing is dropped.
+
+What FP3 needs:
+- Contracts reviewed and frozen, including the new `pilot` split (HO-0).
+- Real data, the splits, and the `pilot` split: 30 dev queries, 10 per category.
+- The six static views for the whole catalog. `d0_queries` and `dcon` only for the tools in the pilot pools (the Rule 8 pilot exception).
+- BM25 and Qwen3-Embedding-0.6B over the static index views, plus retrieved and oracle pools for dev.
+- The selector client, parser, and runner, against local Ollama (Qwen3-8B and Qwen3-1.7B, 4-bit), plus a small Gemini check.
+- Scoring on the pilot records, a hand-check of 20 records, and `docs/pilot.md`.
+- A README that explains how to run each condition. The report as a PDF, and the repo as a zip with sample records in `results/pilot/`.
+
+What waits until after FP3:
+- the Tool-REX replication gate (E-B1) and Tool-Embed-0.6B;
+- full-catalog generation, prompt tuning (E-C1), the DEC-6 run, and `d_errfb`;
+- the bootstrap, McNemar, fixed/broken, decomposition, and trend analyses;
+- the GPU backend (DEC-1) and the freeze.
+
+**Sprint handoffs.** These use the same IDs as the register in §7, scoped down for FP3. Record them under Delivered as "HO-n (FP3 scope)"; the full version is still owed later.
+
+| Due | Handoff | From → to | FP3 scope |
+|---|---|---|---|
+| Wed 18 | HO-0 | WS-0 → all | contracts reviewed by all four, `pilot` split added, frozen |
+| Wed 18 | HO-4 | WS-C → WS-A | local Ollama endpoint and `docs/serving.md` (used for generation) |
+| Wed 18 | HO-2 | WS-A → all | processed data; `dev`, `test`, `api_subset`, and `pilot` splits |
+| Thu 19 | HO-3 | WS-A → WS-B, WS-C | the six static views, whole catalog |
+| Thu 19 | HO-5 | WS-C → all | runner working against Ollama; pilot run configs |
+| Thu 19 | pilot tool list | WS-B → WS-A | IDs of the tools in the pilot queries' pools (BM25 first, dense when ready), so generation can start |
+| Fri 20 | HO-6 + HO-8 | WS-B → WS-A, WS-C, WS-D | dev oracle pools (frozen) and dev retrieved pools for the static index views, committed to `results/pilot/`; no replication gate |
+| Fri 20 | HO-7 | WS-A → WS-C | `d0_queries` and `dcon` for the pilot tools, committed to `results/pilot/` |
+| Sat 21 | HO-9 | WS-C → WS-D | pilot records in `results/pilot/runs/` |
+| Sat 21 | HO-13 | WS-D → all | `make analyze` on the pilot records, pilot tables, `docs/pilot.md` |
+
+**Cutoff.** Anything not running by Friday night is cut from the pilot and listed in the report as "not yet implemented".
+
+**Who runs the pilot.** WS-C runs every pilot run on one machine, following the README. If WS-C's laptop has less than 16 GB of RAM, the member with the most RAM runs the same commands.
+
+**Report sections** (proposed; the team names the person who assembles the PDF):
+
+| Section | Writer |
+|---|---|
+| GitHub link, changes since FP2, system and conditions (with the architecture diagram, model IDs, settings) | WS-C / WS-0 |
+| Tasks and data | WS-A |
+| Retrieval and pools | WS-B |
+| Logging and metrics; pilot results | WS-D |
+| Readiness assessment | everyone, 2–3 lines each |
+| Plan for FP4 (runs, time, cost, dates) | WS-C and WS-D |
 
 ### M0 — Bootstrap (integration owner, solo, before the team joins)
 
@@ -142,16 +193,16 @@ Schedule an integration session with everyone present. The work runs as two para
 
 Exit: both replication parts passed; oracle pools frozen; eight of nine views built and indexed (all but `d_errfb`); one real dev run per selector size succeeds.
 
-### M4 — Error-feedback view, pilot, and freeze = FP3 (weeks 4–5)
+### M4 — Error-feedback view and freeze (after FP3, before the FP4 full runs)
 
 Again two tracks in parallel:
 
 - **`d_errfb`**: WS-A writes the error-feedback guidelines from WS-C's failures and generates `d_errfb` for every tool; WS-B indexes it.
-- **Pilot**: the pilot from `PLAN.md` Phase 9, on dev. It doesn't use `d_errfb`, so it doesn't wait for it. Each owner runs their slice (WS-B: retrieval and unified-pool runs; WS-A: oracle runs; WS-C: Qwen3-8B serving and the API model check; WS-D: the pilot report).
+- **Pilot recheck**: the FP3 pilot (`PLAN.md` Phase 9) ran in the FP3 sprint on local models. Once the DEC-1 backend is running, rerun a few pilot conditions on it to confirm the client, parser, and timings carry over.
 
-Then the team reviews prompts, parser, pilot results, and `d_errfb` samples, and runs `make freeze`. The freeze requires all nine views to be present and validated.
+Then the team reviews prompts, parser, pilot results, and `d_errfb` samples, and runs `make freeze`. The freeze requires all nine views to be present and validated (the Rule 8 pilot exception has ended by then).
 
-FP3 submission is the frozen harness plus the pilot report.
+FP3 was submitted before this milestone. The freeze is the gate for the FP4 full runs.
 
 ### M5 — Full runs (weeks 5–6, parallel by block)
 
@@ -224,17 +275,22 @@ GPU access is uncertain, so everything up to M3 is designed to run on members' o
 | All M0–M2 code, tests, fixtures, CI | yes | CPU only |
 | Data audit, splits, static views | yes | CPU; a few GB of RAM |
 | BM25 over every view | yes | CPU; Pyserini needs a JDK |
-| Dense embedding with the two 0.6B embedders | yes, slowly | A 4 GB GPU handles a 0.6B embedder; CPU-only takes hours per view. One member (WS-B) embeds and shares only the retrieval caches |
+| Dense embedding with the two 0.6B embedders | yes, slowly | A 4 GB GPU or an Apple M-series chip (PyTorch `mps`) handles a 0.6B embedder; CPU-only takes hours per view. WS-B embeds on their Mac and commits only the small pool files |
 | Selection runs for debugging | yes | Quantized Qwen3-1.7B or 4B on llama.cpp or Ollama. Never reported, never compared with final runs (Rule 6) |
-| Generation (~130k calls) | no | DEC-1 backend or a hosted API |
-| Prompt tuning, the DEC-6 run, the pilot, and every reported run | no | DEC-1 backend only, so results are comparable |
+| The FP3 pilot (about 1,320 selector calls, a few hundred generation calls) | yes | Ollama, 4-bit Qwen3-8B (needs 16 GB of RAM) and Qwen3-1.7B. Reported only as a pilot (Rule 6 exception) |
+| Full-catalog generation (~130k calls) | no | DEC-1 backend or a hosted API |
+| Prompt tuning, the DEC-6 run, and every reported FP4 run | no | DEC-1 backend only, so results are comparable |
 
 DEC-1 (owner WS-C) is decided by the end of M2. If the university cluster hasn't come through by then, the team picks a fallback (free notebook GPUs or a hosted endpoint) rather than waiting.
 
 ### Data and artifacts
 
 - **No shared disk is assumed.** Each member sets `ODTR_DATA_ROOT` to a local directory; nobody hard-codes paths.
-- **Artifact store.** Data artifacts are exchanged through a private Hugging Face dataset repo (set up by the integration owner, HO-1). A producer (the member, not Claude Code) runs `make push` after delivering a handoff, and records the artifact's manifest hash and store revision in their status file. Consumers run `make pull`. Large intermediate files that only one workstream needs (raw embeddings, FAISS indexes) stay on the producer's machine.
+- **Moving data between members: git only, with no artifact store (DEC-13).**
+  - *Share code, not files.* Each stage runs from a `make` command. A member who needs another stage's output rebuilds it on their own machine from the merged code. Examples: `make data`, `make views`, and BM25 retrieval, which are all quick on a laptop.
+  - *Commit small outputs that are slow to rebuild.* Some files take hours to make but are small: the pools, which need the dense embeddings; the pilot's generated views, which need model calls; and the pilot records. The producer commits these under `results/pilot/data/` and `results/pilot/runs/` in the PR that delivers the handoff, and records the manifest hash in their status file. Consumers run `make pilot-inputs`, which copies `results/pilot/data/` into `$ODTR_DATA_ROOT`.
+  - *Never commit large files.* Raw data, processed parquet, full views, embeddings, FAISS indexes, and retrieval caches stay on each machine.
+  - Rule 10 lists the exception.
 - **Artifacts are versioned by hash.** Views, caches, and pools are written with a manifest. A consumer records the hash it read in its own run manifest, so a stale artifact is detectable.
 - **Compute schedule.** Once shared GPUs or a paid endpoint are in use, WS-C keeps a compute-schedule view on the GitHub Project board: who is running what, for how long, and at what cost. Large jobs (full-catalog generation, full run blocks) are announced at the sync before they start.
 - **Run registry.** `report.py` generates the registry from `runs/*/manifest.json`: run ID, owner, config hash, status, and record count. Nobody edits it by hand. WS-D's analysis reads only runs whose manifest marks them complete.
@@ -243,7 +299,8 @@ DEC-1 (owner WS-C) is decided by the end of M2. If the university cluster hasn't
 
 ## 6. Cadence
 
-- **Twice-weekly sync, 20 minutes.** Each person: what merged, what is blocked, which handoff they are waiting on. Decisions due that week are settled here.
+- **During the FP3 sprint: a daily 10-minute check-in.** Each person says what merged, what's blocked, and what they deliver next. Review PRs within a few hours: a waiting PR blocks someone else's next step.
+- **Twice-weekly sync, 20 minutes (after FP3).** Each person: what merged, what is blocked, which handoff they are waiting on. Decisions due that week are settled here.
 - **Onboarding session at M1; integration sessions at M3 and M4.** Everyone present, running the pipeline together.
 - **Async updates** through the status files (updated in every PR) and the GitHub Project board.
 
@@ -252,8 +309,10 @@ DEC-1 (owner WS-C) is decided by the end of M2. If the university cluster hasn't
 ## 7. Critical path and handoffs
 
 ```
+FP3 sprint (Nov 17–22, first priority): see §3. A scoped-down slice of M1–M4, with the pilot instead of the freeze.
+
 M0  WS-0 bootstrap
-M1  onboarding: contracts frozen (HO-0), artifact store ready (HO-1)
+M1  onboarding: contracts frozen (HO-0)
 M2  WS-A: audit [GATE] → splits (HO-2) → static views (HO-3)
     WS-B: BM25 + dense retrieval on fixtures, then on real `d0`
     WS-C: local endpoint → runner → DEC-1 decided → endpoint on DEC-1 backend (HO-4)
@@ -261,8 +320,8 @@ M2  WS-A: audit [GATE] → splits (HO-2) → static views (HO-3)
 M3  selection track: E-B1 Part 1 → oracle pools (HO-6) → E-C1 → DEC-6 run (HO-10)
     views track:     generation (HO-7) → indexing + E-B1 Part 2 (HO-8)
     WS-D: E-D1 on real dev logs (HO-9)
-M4  WS-A: `d_errfb` (HO-11) → WS-B: index it (HO-12)   |   pilot in parallel
-    WS-D: `make analyze` on real logs (HO-13) → freeze (HO-14) = FP3
+M4  WS-A: `d_errfb` (HO-11) → WS-B: index it (HO-12)   |   pilot recheck on the DEC-1 backend
+    WS-D: `make analyze` on real logs (HO-13) → freeze (HO-14), before the FP4 full runs
 M5  full runs by block
 M6  analysis and paper
 ```
@@ -276,7 +335,7 @@ Every dependency between workstreams is one of these handoffs. IDs use the prefi
 | ID | Handoff | From | To | Due |
 |---|---|---|---|---|
 | HO-0 | Bootstrapped repo, frozen contracts, fixtures, stubbed pipeline | WS-0 | all | M1 |
-| HO-1 | Shared artifact store (private Hugging Face dataset) with `make pull` / `make push` | WS-0 | all | before M3 |
+| HO-1 | *Dropped*: no artifact store. Data moves through git (DEC-13, §5) | — | — | — |
 | HO-2 | Processed data and splits with gold sets (S-1, S-2) | WS-A | WS-B, WS-C, WS-D | M2 |
 | HO-3 | Static views, `d0` first (S-3) | WS-A | WS-B, WS-C | M2 |
 | HO-4 | Inference endpoint on the DEC-1 backend, and `docs/serving.md` | WS-C | WS-A | end of M2 |
@@ -289,7 +348,7 @@ Every dependency between workstreams is one of these handoffs. IDs use the prefi
 | HO-11 | `d_errfb` view (S-3) | WS-A | WS-B | M4 |
 | HO-12 | `d_errfb` indexed, with retrieved pools | WS-B | all | M4 |
 | HO-13 | `make analyze` working on real logs (S-7) | WS-D | all | M4 |
-| HO-14 | Freeze: `configs/FROZEN.json` merged | team | all | end of M4 |
+| HO-14 | Freeze: `configs/FROZEN.json` merged | team | all | end of M4 (after FP3) |
 
 If a handoff is late, the receiver raises it at the next sync and comments on the producer's issue. Nobody builds someone else's handoff to get unblocked.
 
