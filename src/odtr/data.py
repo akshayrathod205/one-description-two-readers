@@ -42,6 +42,9 @@ from odtr.manifest import MANIFEST_NAME, write_manifest
 app = typer.Typer(help="Processed data (S-1) and splits (S-2).", no_args_is_help=True)
 
 CATEGORIES = ("web", "code", "customized")
+# Written next to the S-1 files: where the processed data came from ("raw" or "fixtures").
+# `views build` writes placeholder generated views only for fixture data.
+BUILD_INFO = "BUILD.json"
 
 # Tool-REX's names for the four profile fields, mapped to the S-1 column names.
 PROFILE_FIELDS = {
@@ -379,6 +382,8 @@ def build(
         write_parquet(processed / "tooleq.parquet", tooleq)
     else:
         _write_empty_tooleq(processed / "tooleq.parquet")
+    info = {"source": "fixtures" if source is not None else "raw", "excluded_queries": excluded}
+    (processed / BUILD_INFO).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
 
     has_pilot = "pilot" in get_args(Split)
     if not has_pilot and pilot_per_category:

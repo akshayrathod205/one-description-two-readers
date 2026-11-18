@@ -19,9 +19,9 @@ FP3 is due Monday, November 23, and we aim to submit on Sunday, November 22. Unt
 
 | Day | Task | Done when |
 |---|---|---|
-| Tue 17 | Ollama serving Qwen3-8B and Qwen3-1.7B (4-bit) through its OpenAI-compatible API, with thinking disabled and checked on a few calls. Pin each model's Ollama tag and digest in the `snapshot` field of `configs/models.yaml`. Write `docs/serving.md` → **HO-4 (FP3 scope)** | WS-A can call the endpoint from `docs/serving.md` alone |
+| Tue 17 | Ollama serving Qwen3-8B and Qwen3-1.7B (4-bit) through its OpenAI-compatible API, with thinking disabled and checked on a few calls. Pin each model's Ollama tag and digest in the `snapshot` field of `configs/models.yaml`. Write `docs/serving.md` → **HO-4 (FP3 scope)**. WS-A's generation takes any client object with a `name` (its key in `configs/models.yaml`) and a `complete(prompt: str) -> str` method (`odtr.views.Generator`); say in `docs/serving.md` how to build one from your client | WS-A can call the endpoint from `docs/serving.md` alone |
 | Wed 18 | Review S-6 with WS-D | You've told WS-0 "OK" or listed changes |
-| Wed 18 | Parser (DEC-9, recorded as proposed) with every edge case from `PLAN.md` Phase 6. OpenAI-compatible client with token and latency capture. Card renderer | Parser and client tests pass |
+| Wed 18 | Parser (DEC-9, recorded as proposed) with every edge case from `PLAN.md` Phase 6. Tool names are not unique (audit Q6: 535 names are shared by 1,116 tools, and two candidates in one pool can share a name), so map names to tool IDs within the pool, and decide what a duplicate name in a pool means. OpenAI-compatible client with token and latency capture. Card renderer | Parser and client tests pass |
 | Thu 19 | Runner: async with bounded concurrency; resume, with the kill-and-restart test; `pilot` split reading the dev pools; the Rule 8 pilot check (refuse a pool tool missing from the prompt view). Pilot block in `configs/matrix.yaml` and the expansion command → **HO-5 (FP3 scope)** | The fixture pipeline runs through the real client against Ollama |
 | Fri 20 | `make pilot-inputs`, then the pilot runs (22 per selector) as soon as the pools land. The Gemini check (about 60 calls; key in `.env` only) | Every run's manifest says complete, or its failure is recorded |
 | Sat 21 | Finish runs. Copy the pilot records to `results/pilot/runs/` → **HO-9 (FP3 scope)**. Write the report sections: system and conditions (architecture diagram, model IDs, settings), and with WS-D the FP4 plan | Drafts are in the shared report |
@@ -39,7 +39,7 @@ If your laptop has less than 16 GB of RAM, hand the run commands to the member w
 | Task | Needs | From | Until it is delivered |
 |---|---|---|---|
 | Everything | HO-0 (FP3 scope) frozen contracts | WS-0 | Build against the draft contracts and fixtures; expect small changes |
-| Pilot runs | HO-2 and HO-3 (FP3 scope); rebuild the data and views locally with `make data views` | WS-A | Test the runner on fixtures |
+| Pilot runs | HO-2 and HO-3 (FP3 scope); download the raw data (README) and rebuild the data and views locally with `make data views` | WS-A | Test the runner on fixtures |
 | Pilot runs | HO-6 + HO-8 (FP3 scope) pools | WS-B | Test the runner on fixture pools; do not build pools yourself |
 | Oracle and split runs with `d0_queries` or `dcon` | HO-7 (FP3 scope) | WS-A | Run the other conditions first |
 

@@ -31,8 +31,44 @@ data_paths:
 # Repo-relative and gitignored (Rule 10). One directory per run.
 runs_dir: runs
 
-# Owned by WS-A until the freeze: concatenation templates for the deterministic views (Phase 3a).
-views: {}
+# Owned by WS-A until the freeze: how each view is built (Phase 3). Every view is a tool's ToolRet
+# JSON document plus extra keys, serialized as json.dumps(..., ensure_ascii=False) (DEC-7).
+views:
+  # DEC-7: Tool-REX profile fields added to d0 under "tool_profile", in Tool-REX's key order.
+  # A tool with none of a view's fields gets d0 unchanged.
+  profile_fields:
+    d0_func: [function]
+    d0_tags: [tags]
+    d0_whenlim: [when_to_use, limitation]
+    dfull: [function, tags, when_to_use, limitation]
+  # DEC-8 (proposed): d0 plus neutral filler under one key, matched to the tool's own dfull
+  # length in whitespace words (ViewRow.n_words).
+  padding:
+    match_view: dfull
+    key: padding
+    filler: "This sentence is filler and carries no information."
+  # Phase 3b (DEC-5 picks the generator; models.yaml pins it).
+  generation:
+    n_example_queries: 5
+    example_queries_key: example_queries
+    # dcon keeps the tool's name and these parameter keys from d0 (only descriptions change).
+    dcon_keep_keys:
+      - parameters
+      - required
+      - required_parameters
+      - optional_parameters
+      - doc_arguments
+      - api_arguments
+      - inputs
+      - outputs
+      - output
+    temperature: 0
+    max_tokens: 512
+    prompts:
+      d0_queries: prompts/gen_example_queries.txt
+      dcon: prompts/gen_dcon.txt
+      d_errfb: prompts/gen_error_feedback.txt
+      d_errfb_guidelines: prompts/gen_error_feedback_guidelines.txt
 
 # Owned by WS-B until the freeze: retriever settings (Phase 4).
 retrieval: {}

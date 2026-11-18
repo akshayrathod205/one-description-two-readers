@@ -168,13 +168,32 @@ Positives per query: 1 → 4,402; 2 → 1,937; 3 → 1,089; 4 → 264; 5 → 145
 - **Two tools have an empty name:** `toolink_tool_636` and `toolbench_sam_tool_95` (`"name": ""`). The loader uses the tool ID as their `name`, and leaves the document text unchanged.
 
 ### Q7. Re-Invoke query-generation prompt
-Not answered yet.
+**Yes, it is published:** Chen et al., *Re-Invoke* (EMNLP Findings 2024), Appendix A, Fig. 4.
+
+What Re-Invoke does:
+- The prompt asks the LLM to act as an assistant with access to the API, and to write one user query that the API could handle. The query must include specific values for the required parameters.
+- They generate 10 queries per tool by sampling `text-bison@001` at temperature 0.7, one query per call (§4.3).
+- Each query is appended to the document as `Documentation: <doc> Query: <query>`.
+
+Our adaptation, `prompts/gen_example_queries.txt`, is written in our own words:
+- one greedy call asks for 5 queries as a JSON array: 5 per tool per `PLAN.md`, with deterministic decoding;
+- the queries must include specific values for the required parameters, as in Re-Invoke;
+- the queries must differ from each other, which replaces Re-Invoke's sampling;
+- the queries must not name the tool;
+- the queries are added to the `d0` JSON under `example_queries`, which keeps the DEC-7 serialization, instead of Re-Invoke's text concatenation.
 
 ## 6. Other observations
 
 - 994 ToolRet tools have an empty or missing `description` (web 993, code 1). For example, all 33 `mnms` tools have no `description` key. Their `d0` text is the rest of the JSON, so this is not an empty-text failure, but it is worth knowing for `dcon` generation.
 - 52 `documentation` strings are exact duplicates of another tool's.
-- The largest web document is 14,613 words, which would dominate a selector prompt. Check the `d0` length distribution once views are built, and decide whether `d0` needs truncation. A truncation rule would apply to every view, so it is a team decision.
+- **Long documents.** The largest web document is 14,613 words, which would dominate a selector prompt.
+  - Number of `d0` documents over 300 words: 461; over 500: 211; over 1,000: 92; over 2,000: 35.
+  - A pool that contains one of these makes the prompt very long. Decide whether `d0` needs truncation. A truncation rule would apply to every view, so it is a team decision (with WS-C, who owns the prompt).
+- **One tool's documentation contains a split query's text (Rule 3).**
+  - `craft_Vqa_tool_522` is a code tool, and its documentation contains the string literal `"What kind of establishment is this?"`. That is the full text of `craft_Vqa_query_52`, which is in test and in api_subset.
+  - A scan of all 44,453 `d0` documents against every split query of 20 characters or more found no other case.
+  - Generation keeps this tool, because the text is already in the catalog and every view shows it anyway. The guard allows query text only when it appears in the tool's own ToolRet document, and records the overlap in the generation log (`rule3_catalog_overlaps`). Query IDs, and query text from any other source, still stop generation.
+  - The alternative is to drop `craft_Vqa_query_52` from test, which would change the test split; that would need the team.
 
 ## 7. Processed data and splits (`make data`)
 
@@ -196,7 +215,40 @@ Built 2026-11-18 by `odtr data build` (`src/odtr/data.py`), from the raw files i
 - Every gold set is the labeled tool alone (`tooleq_covered = false`).
 
 ## 8. View statistics
-Not started (Phase 3a).
+
+Built 2026-11-18 by `odtr views build` (`src/odtr/views/`), following DEC-7 and DEC-8 (`configs/base.yaml`, `views`). All six static views cover all 44,453 tools with identical tool IDs and names (Rule 8), and the contract check passes.
+
+Words per tool (whitespace-separated, `ViewRow.n_words`):
+
+| View | Tools | min | median | mean | p95 | max |
+|---|---|---|---|---|---|---|
+| `d0` | 44,453 | 4 | 49 | 69.7 | 152 | 14,613 |
+| `d0_func` | 44,453 | 11 | 60 | 80.8 | 164 | 14,623 |
+| `d0_tags` | 44,453 | 12 | 58 | 78.9 | 161 | 14,620 |
+| `d0_whenlim` | 44,453 | 4 | 54 | 77.0 | 172 | 14,613 |
+| `dfull` | 44,453 | 16 | 74 | 96.0 | 191 | 14,629 |
+| `d0_pad` | 44,453 | 16 | 74 | 96.0 | 191 | 14,629 |
+
+- **`dfull`** is byte-identical to the released Tool-REX document for all 44,441 tools that have a usable profile.
+- **`d0_pad`** has exactly the same word count as `dfull` for every tool.
+- **Tools whose text is identical to `d0`:**
+  - `d0_func`: 12 (no usable profile);
+  - `d0_tags`: 13 (one more tool has no tags);
+  - `d0_whenlim`: 28,088 (63%, no `when_to_use` and no `limitation`);
+  - `dfull` and `d0_pad`: 12.
+- `dfull` adds 26 words to `d0` on average (mean 96.0 vs 69.7).
+- **File hashes** in `$ODTR_DATA_ROOT/views/` (pyarrow version pinned by `uv.lock`):
+
+| File | SHA-256 |
+|---|---|
+| `d0.parquet` | `7a9d4c06de591821d504b1cec2d28aa8c671a7b2f82e58dcba8e659baf595e0c` |
+| `d0_func.parquet` | `23c4fd44b261005e95693aa29ea680e3ad1418305f776e6717527dc5d5d6c0f6` |
+| `d0_tags.parquet` | `8e41103c143cfff2b4fa0cd37c760ed6f3fce7a4aed2a4a4d41a11a85879b849` |
+| `d0_whenlim.parquet` | `ddd5869b8121378ffce3a8b1f65ef5150fd908597a9f93b6a6b35e28c3e4e54d` |
+| `dfull.parquet` | `b65d6f80287cf65a67868a21a282b66553785d89675e67f69e93433e7f9466ef` |
+| `d0_pad.parquet` | `40dffaeeb8cd9fdda11b8e1c2c384853dc8b1f336a455826a24d2b392a48d6ba` |
 
 ## 9. Generated samples
-Not started (Phase 3b).
+Not started: generation waits for WS-C's endpoint (HO-4) and WS-B's pilot tool list.
+- The generation code and the prompts (`prompts/gen_example_queries.txt`, `prompts/gen_dcon.txt`) are ready, and have been tested against a mock client.
+- A mock dry run on 50 real tools worked end to end.

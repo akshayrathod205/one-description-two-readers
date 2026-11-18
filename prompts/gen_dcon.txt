@@ -1,0 +1,14 @@
+You are rewriting the description of a software tool so that an assistant can tell quickly whether this tool, and not a similar one, fits a request.
+
+Write a new description of at most 60 words that:
+- states what the tool does, and what it returns;
+- names the inputs it needs;
+- says when it should not be used, if the documentation makes that clear;
+- leaves out marketing language, repetition, and examples.
+
+Use only facts in the documentation. Do not invent capabilities.
+
+Tool documentation:
+{tool_document}
+
+Return only the new description, with no other text.
