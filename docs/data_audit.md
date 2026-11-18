@@ -9,7 +9,7 @@ Raw data lives under `$ODTR_DATA_ROOT/raw/` on each member's machine and is neve
 | Dataset | Source | Revision | Local path under `$ODTR_DATA_ROOT` | Status |
 |---|---|---|---|---|
 | ToolRet tools (catalog, view `d0`) | HF dataset [`mangopy/ToolRet-Tools`](https://huggingface.co/datasets/mangopy/ToolRet-Tools) | `e06c38c75612b6536bd959e08cdd345894aba6a7` (2025-03-08) | `raw/toolret/tools/` | Downloaded 2026-11-18 |
-| ToolRet queries | HF dataset [`mangopy/ToolRet-Queries`](https://huggingface.co/datasets/mangopy/ToolRet-Queries) | `b8c76ad3349ff17497b6bdb28bb5b8f61a0f6445` (2025-03-23) | — | **Clone incomplete.** The repo has 35 LFS pointers but no LFS objects, so the parquet files were never downloaded. Only the dataset card was read. Not needed if Tool-REX-Queries is adopted (§4). |
+| ToolRet queries | HF dataset [`mangopy/ToolRet-Queries`](https://huggingface.co/datasets/mangopy/ToolRet-Queries) | `b8c76ad3349ff17497b6bdb28bb5b8f61a0f6445` (2025-03-23) | `raw/toolret/queries/` | Downloaded 2026-11-18 (35 files). Byte-identical to Tool-REX-Queries (§4) |
 | Tool-REX tools (expanded profiles) | HF dataset [`Lux1997/Tool-REX-Tools`](https://huggingface.co/datasets/Lux1997/Tool-REX-Tools) | `89a6d1eb463976a12febbbda0c4df6377d1bc067` (2026-01-17) | `raw/toolrex/tools/` | Downloaded 2026-11-18 (3 files) |
 | Tool-REX queries | HF dataset [`Lux1997/Tool-REX-Queries`](https://huggingface.co/datasets/Lux1997/Tool-REX-Queries) | `199fc50f6423ce24958a34e78a90ae5f9e80ccdf` (2026-01-17) | `raw/toolrex/queries/` | Downloaded 2026-11-18 (35 files) |
 | ToolEQ equivalence labels | Zhu et al., arXiv [2609.08327](https://arxiv.org/abs/2609.08327) v1 (2026-09-08) | — | — | **Not publicly released** (§5, Q4) |
@@ -30,7 +30,7 @@ ToolRet-Tools:
 | `code/tools-00000-of-00001.parquet` | 3,794 | `a5b1a8111a40128b1429fe53a490e627fd2832ebe2e641db5eeb695ecb4f0d9a` |
 | `customized/tools-00000-of-00001.parquet` | 3,367 | `e3d0cf64f5d5321751401677c820c5e8c7df79bfd67a85c01e275fe573cbde41` |
 
-For the Tool-REX files (3 tool files and 35 query files), see `raw/toolrex/{tools,queries}/SOURCE.json`.
+For the other files, see each folder's `SOURCE.json`: `raw/toolret/queries/` (35 files), `raw/toolrex/tools/` (3 files), and `raw/toolrex/queries/` (35 files).
 
 ## 2. ToolRet tools: structure
 
@@ -76,9 +76,10 @@ Field coverage (non-empty):
 ## 4. Queries (Tool-REX-Queries)
 
 - There are 35 files, one per source dataset. Columns: `id` (e.g. `apibank_query_0`), `query`, `instruction`, `labels` (a JSON string), and `category`.
-- The per-source row counts match the `num_examples` in the ToolRet-Queries dataset card exactly (7,961 in total). Tool-REX re-hosts the ToolRet query set.
-  - This was checked by counts only, because the ToolRet-Queries parquet files were not downloaded.
-  - **Proposal:** use Tool-REX-Queries as the query source. If the team wants to confirm the two are identical, re-download ToolRet-Queries and compare.
+- **Tool-REX-Queries is byte-identical to ToolRet-Queries.**
+  - All 35 parquet files have the same SHA-256 in both datasets.
+  - A row-by-row comparison of all 7,961 queries found no differences in `id`, `query`, `instruction`, `labels`, or `category`.
+  - So the queries are ToolRet's, whichever copy is loaded. The loader reads `raw/toolret/queries/`, to keep the original-description condition sourced from ToolRet.
 - `labels` is a list of `{id, doc, relevance}`.
   - All 14,106 labels have relevance 1, and every label ID exists in the catalog.
   - 2,831 label `doc` values differ from the catalog document; they are an older format of the same tool (for example, apibank labels have `expressions` and `path` keys). Use only the label `id`, and take tool text from the catalog.
