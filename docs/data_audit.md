@@ -2,22 +2,27 @@
 
 Owner: WS-A. Answers the questions in `PLAN.md` Phase 1. FP3 sprint: questions 1, 3, 5, and 6 first.
 
-Raw data lives under `$ODTR_DATA_ROOT/raw/` on each member's machine and is never committed (Rule 10).
+Raw data lives under `$ODTR_DATA_ROOT/raw/` on each member's machine and is never committed (Rule 10). Every downloaded folder has a `SOURCE.json` with the dataset ID, revision, and a SHA-256 per file. Each SHA-256 matches the file's Git LFS object ID in the Hugging Face clone.
 
 ## 1. Sources
 
 | Dataset | Source | Revision | Local path under `$ODTR_DATA_ROOT` | Status |
 |---|---|---|---|---|
-| ToolRet tools (catalog, view `d0`) | Hugging Face dataset [`mangopy/ToolRet-Tools`](https://huggingface.co/datasets/mangopy/ToolRet-Tools) | commit `e06c38c75612b6536bd959e08cdd345894aba6a7` (2025-03-08) | `raw/toolret/tools/` | Downloaded 2026-11-18 |
-| ToolRet queries | not yet located | — | — | **Missing** |
-| Tool-REX expanded profiles | repo `github.com/EIT-NLP/Tool-DE` (per `PLAN.md` §2); the data files are not yet located | — | — | **Missing** |
-| ToolEQ equivalence labels | arXiv 2609.08327 (per `PLAN.md` §2); no release location found yet | — | — | **Missing** |
+| ToolRet tools (catalog, view `d0`) | HF dataset [`mangopy/ToolRet-Tools`](https://huggingface.co/datasets/mangopy/ToolRet-Tools) | `e06c38c75612b6536bd959e08cdd345894aba6a7` (2025-03-08) | `raw/toolret/tools/` | Downloaded 2026-11-18 |
+| ToolRet queries | HF dataset [`mangopy/ToolRet-Queries`](https://huggingface.co/datasets/mangopy/ToolRet-Queries) | `b8c76ad3349ff17497b6bdb28bb5b8f61a0f6445` (2025-03-23) | — | **Clone incomplete.** The repo has 35 LFS pointers but no LFS objects, so the parquet files were never downloaded. Only the dataset card was read. Not needed if Tool-REX-Queries is adopted (§4). |
+| Tool-REX tools (expanded profiles) | HF dataset [`Lux1997/Tool-REX-Tools`](https://huggingface.co/datasets/Lux1997/Tool-REX-Tools) | `89a6d1eb463976a12febbbda0c4df6377d1bc067` (2026-01-17) | `raw/toolrex/tools/` | Downloaded 2026-11-18 (3 files) |
+| Tool-REX queries | HF dataset [`Lux1997/Tool-REX-Queries`](https://huggingface.co/datasets/Lux1997/Tool-REX-Queries) | `199fc50f6423ce24958a34e78a90ae5f9e80ccdf` (2026-01-17) | `raw/toolrex/queries/` | Downloaded 2026-11-18 (35 files) |
+| ToolEQ equivalence labels | Zhu et al., arXiv [2609.08327](https://arxiv.org/abs/2609.08327) v1 (2026-09-08) | — | — | **Not publicly released** (§5, Q4) |
 
-The dataset card for ToolRet-Tools cites Shi et al., *Retrieval Models Aren't Tool-Savvy*, arXiv 2503.01763.
+The two dataset cards cite these papers:
+- ToolRet: Shi et al., *Retrieval Models Aren't Tool-Savvy*, arXiv 2503.01763.
+- Tool-REX: the Tool-DE paper, Lu et al., *Tools are under-documented*, arXiv 2510.22670, ICLR 2026. Its code repo is `github.com/EIT-NLP/Tool-DE`.
 
-### ToolRet-Tools files
+Neither Tool-REX dataset card has documentation; it holds only the file configs.
 
-The three files below are the Git LFS objects of the Hugging Face clone, copied without modification. Each SHA-256 matches its LFS object ID. `raw/toolret/tools/SOURCE.json` records the same information.
+### File hashes
+
+ToolRet-Tools:
 
 | File | Rows | SHA-256 |
 |---|---|---|
@@ -25,7 +30,7 @@ The three files below are the Git LFS objects of the Hugging Face clone, copied 
 | `code/tools-00000-of-00001.parquet` | 3,794 | `a5b1a8111a40128b1429fe53a490e627fd2832ebe2e641db5eeb695ecb4f0d9a` |
 | `customized/tools-00000-of-00001.parquet` | 3,367 | `e3d0cf64f5d5321751401677c820c5e8c7df79bfd67a85c01e275fe573cbde41` |
 
-The row counts match the `num_examples` field in the dataset card.
+For the Tool-REX files (3 tool files and 35 query files), see `raw/toolrex/{tools,queries}/SOURCE.json`.
 
 ## 2. ToolRet tools: structure
 
@@ -49,28 +54,92 @@ The row counts match the `num_examples` field in the dataset card.
 | code | 13 | 52 | 159 | 412 |
 | customized | 4 | 37 | 90 | 321 |
 
-## 3. Audit questions (`PLAN.md` Phase 1)
+## 3. Tool-REX tools: structure
+
+- The format is the same as ToolRet-Tools (`id` and `documentation`, three category files).
+- It covers the same 44,453 tool IDs, with the same category for every tool.
+- Each `documentation` is the ToolRet JSON document with one key added, `tool_profile`. For 44,442 of 44,453 tools, the document with `tool_profile` removed is identical to the ToolRet document.
+- `tool_profile` holds the four Tool-REX fields: `function` (str), `tags` (list of str; one tool has a str), `when_to_use` (str), and `limitation` (str, singular).
+- Example (`ultraTool_tool_0`): `{"function": "Counts the total number of characters in a specified file", "tags": ["file analysis", "character count", "text processing", "file statistics", "content analysis"]}`.
+- Tags per tool: min 0, median 5, max 20.
+- **11 tools have no profile.** Their `documentation` is JSON-encoded twice: it decodes to a string, which decodes again to the ToolRet document with no `tool_profile` (web 3, code 5, customized 3; for example `t_eval_dialog_tool_16`, `apibank_tool_8`, `craft_Vqa_tool_392`, `gorilla_huggingface_tool_58`). The loader must handle this.
+
+Field coverage (non-empty):
+
+| Field | All | web | code | customized |
+|---|---|---|---|---|
+| `function` | 44,441 (99.97%) | 37,289 | 3,788 | 3,364 |
+| `tags` | 44,440 (99.97%) | 37,288 | 3,788 | 3,364 |
+| `when_to_use` | 16,261 (36.6%) | 12,547 | 2,140 | 1,574 |
+| `limitation` | 11,912 (26.8%) | 9,294 | 1,809 | 809 |
+
+## 4. Queries (Tool-REX-Queries)
+
+- There are 35 files, one per source dataset. Columns: `id` (e.g. `apibank_query_0`), `query`, `instruction`, `labels` (a JSON string), and `category`.
+- The per-source row counts match the `num_examples` in the ToolRet-Queries dataset card exactly (7,961 in total). Tool-REX re-hosts the ToolRet query set.
+  - This was checked by counts only, because the ToolRet-Queries parquet files were not downloaded.
+  - **Proposal:** use Tool-REX-Queries as the query source. If the team wants to confirm the two are identical, re-download ToolRet-Queries and compare.
+- `labels` is a list of `{id, doc, relevance}`.
+  - All 14,106 labels have relevance 1, and every label ID exists in the catalog.
+  - 2,831 label `doc` values differ from the catalog document; they are an older format of the same tool (for example, apibank labels have `expressions` and `path` keys). Use only the label `id`, and take tool text from the catalog.
+- Every query has a non-empty `instruction`. FP2 says retrieval runs without query instructions, because ToolRet's instructions were generated with access to the gold tools. Flag this for WS-B (DEC-4).
+
+## 5. Audit questions (`PLAN.md` Phase 1)
 
 ### Q1. Tool and query counts
 
 **Tools: 44,453, not 43,215.**
 - Per category: web 37,292, code 3,794, customized 3,367.
-- All 44,453 IDs are unique, and no ID appears in more than one category.
-- `PLAN.md` §2 and FP2 both say 43,215, a difference of 1,238. The cause is not yet known. Tool-REX may cover a filtered subset; check once its data is located. **Needs a team decision**: which catalog defines the study (the full ToolRet corpus, or the tools that Tool-REX covers).
+- All IDs are unique, and no ID appears in more than one category.
 
-**Queries: not answered.** The ToolRet queries are not part of ToolRet-Tools, and their source is not yet located.
+**Queries: 7,961, not 7,615.**
+- Per category: web 5,230, code 1,749, customized 982.
+- Mean 1.77 labeled tools per query. FP2 says 2.17, quoting the ToolRet paper.
 
-### Q2. Tool-REX coverage and join rate
-Not answered: Tool-REX data not yet located.
+`PLAN.md` §2 and FP2 quote 43,215 tools and 7,615 queries. The released data has 1,238 more tools and 346 more queries. The source of the smaller numbers is not yet found; both released datasets agree with each other on 44,453 and 7,961. **Team decision:** use the released data as is, and correct the numbers in `PLAN.md` and the paper (proposed).
+
+### Q2. Tool-REX field coverage and join rate
+- Join rate on `id`: 100% (44,453 of 44,453).
+- Field coverage is in §3.
+- `when_to_use` and `limitation` exist for only about a third and a quarter of tools. So `d0_whenlim` equals `d0` for about 60% of tools, and `dfull` adds only `function` and `tags` for most of them. This matches FP2 ("when-to-use and limitations where supported").
 
 ### Q3. Is Tool-REX's full expanded document released? (DEC-7)
-Not answered: Tool-REX data not yet located.
+**Yes, in effect.** The released Tool-REX document is the ToolRet JSON with the `tool_profile` object added (§3). There is no separate flattened text field.
+
+How Tool-DE turns this JSON into indexed text (raw JSON string, or a flattening template) has to be read from their code (`github.com/EIT-NLP/Tool-DE`). The replication gate depends on matching it. Not yet checked.
+
+**DEC-7 proposal (not yet decided):**
+- `dfull` is the released Tool-REX document, serialized the way Tool-DE indexes it.
+- The single-field views add one field of `tool_profile` to `d0`, with the same serialization.
+- The 11 tools without a profile use `d0` for every view.
 
 ### Q4. ToolEQ coverage
-Not answered: ToolEQ data not yet located.
+**ToolEQ is not publicly released.** What the paper (arXiv 2609.08327 v1) says:
+- **Scope:** 7,360 queries of the "Tool-DE evaluation set, which uses the same queries as ToolRet". It does not say which 7,360 of our 7,961.
+- **Format:** each query gets a set of valid tool **combinations** (39,087 in total, 5.3 per query on average). Each combination is a list of catalog tool IDs, for example `[toolbench_tool_1998, apigen_tool_2856]`.
+  - They are built per sub-query: one sub-query per labeled tool, with 4.2 verified equivalent tools per sub-query on average.
+  - The pipeline: DeepSeek-V3.2 decomposes each query, Qwen3-Embedding-4B retrieves the top 20 candidates per sub-query, GPT-4o-mini verifies each candidate, and Claude-Sonnet-5 audits the combinations.
+  - Appendix B names the stored file `query_combo_verified.jsonl`.
+- **Metric:** the score for a query is the best score over all valid combinations, for each metric separately.
+- **No release location** is given on the abs page or in the PDF, and none was found on Hugging Face or GitHub.
+
+**What we need from ToolEQ:** for each of our single-tool queries, the list of tool IDs that are functionally equivalent to the labeled tool. In ToolEQ's terms, that is every valid combination of size 1 for that query. This maps directly onto S-1 `tooleq.parquet` (`query_id`, `equivalent_tool_ids`). The file `query_combo_verified.jsonl` (or any release of the 7,360-query annotations with query IDs and combinations) is enough.
+
+**Until it is obtained (proposal for the team):**
+- Gold set G(q) = the labeled tool only, with `tooleq_covered = false` for every query.
+- The loader and splits work without ToolEQ, because the contract already handles uncovered queries.
+- Contact the authors for the annotations.
+- The paper must then say that equivalent tools are not credited. This biases accuracy down, and the bias is the same across views.
 
 ### Q5. Single-tool queries per category
-Not answered: needs the ToolRet queries.
+These are queries with exactly one label, over all 7,961 queries:
+- web: 2,466
+- code: 1,401
+- customized: 535
+
+**Every category has at least 300**, which covers 100 dev plus 200 test. Customized has the least headroom.
+
+Positives per query: 1 → 4,402; 2 → 1,937; 3 → 1,089; 4 → 264; 5 → 145; 6 or more → 124.
 
 ### Q6. Are tool names unique?
 
@@ -86,14 +155,14 @@ Not answered: needs the ToolRet queries.
 ### Q7. Re-Invoke query-generation prompt
 Not answered yet.
 
-## 4. Other observations
+## 6. Other observations
 
-- 994 tools have an empty or missing `description` (web 993, code 1). For example, all 33 `mnms` tools have no `description` key. Their `d0` text is the rest of the JSON, so this is not an empty-text failure for the view builder, but it is worth knowing for `dcon` generation.
+- 994 ToolRet tools have an empty or missing `description` (web 993, code 1). For example, all 33 `mnms` tools have no `description` key. Their `d0` text is the rest of the JSON, so this is not an empty-text failure, but it is worth knowing for `dcon` generation.
 - 52 `documentation` strings are exact duplicates of another tool's.
-- The largest web document is 14,613 words, which would dominate a selector prompt. Check the length distribution of `d0` once views are built, and decide whether `d0` needs truncation. A truncation rule would apply to every view, so it is a team decision.
+- The largest web document is 14,613 words, which would dominate a selector prompt. Check the `d0` length distribution once views are built, and decide whether `d0` needs truncation. A truncation rule would apply to every view, so it is a team decision.
 
-## 5. View statistics
+## 7. View statistics
 Not started (Phase 3a).
 
-## 6. Generated samples
+## 8. Generated samples
 Not started (Phase 3b).

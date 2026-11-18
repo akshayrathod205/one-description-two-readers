@@ -6,19 +6,30 @@ Last updated: 2026-11-18 by Samarth (Claude Code session)
 - None yet.
 
 ## In progress
-- FP3 sprint, Tue 17 task (get the data), branch `claude/ws-a-project-overview-269470`. Files: `docs/data_audit.md` (new), `docs/status/WS-A.md`.
-  - Done: ToolRet tools, from `mangopy/ToolRet-Tools` @ `e06c38c7`, in `raw/toolret/tools/` with SHA-256s.
-  - Still missing: ToolRet queries, Tool-REX profiles, ToolEQ labels.
+- FP3 sprint, Tue 17 task (get the data), branch `ws-a/data-audit`. Files: `docs/data_audit.md`, `docs/status/WS-A.md`.
+  - Downloaded, with SHA-256s, under `$ODTR_DATA_ROOT/raw/`:
+    - ToolRet tools (`mangopy/ToolRet-Tools` @ `e06c38c7`) in `toolret/tools/`;
+    - Tool-REX tools (`Lux1997/Tool-REX-Tools` @ `89a6d1eb`) in `toolrex/tools/`;
+    - Tool-REX queries (`Lux1997/Tool-REX-Queries` @ `199fc50f`) in `toolrex/queries/`.
+  - Audit Q1, Q2, Q3, Q5, and Q6 answered. Q4 (ToolEQ) answered as "not released".
 
 ## Blocked
-- Loaders and splits (HO-2) need the ToolRet queries, Tool-REX, and ToolEQ, which are still to be downloaded. This is WS-A's own task, not another workstream's handoff.
+- ToolEQ labels are not publicly released (arXiv 2609.08327 v1 has no data link). Proposed fallback: gold = the labeled tool only, `tooleq_covered = false`, while the annotations are requested from the authors. Needs team agreement.
 - HO-0 (frozen contracts, WS-0) is not delivered. Building against the draft contracts and fixtures.
 
 ## Done (internal, not handoffs)
-- ToolRet tools profiled. Audit Q6 answered (names are not unique) and Q1 answered for tools (44,453, not 43,215).
+- ToolRet and Tool-REX profiled.
+  - Tool-REX has the same 44,453 tools as ToolRet, with a `tool_profile` object added. `when_to_use` covers 37% of tools and `limitation` 27%.
+  - Tool-REX-Queries holds the ToolRet query set (7,961 queries); the per-source counts match the ToolRet card.
 
 ## Notes for next session
-- `ODTR_DATA_ROOT` is still the `.env` placeholder. The raw data was copied to `<main checkout>/data/` (gitignored), so set `ODTR_DATA_ROOT` there.
-- For the team: there are 44,453 tools, while `PLAN.md` §2 and FP2 say 43,215. Decide which catalog defines the study.
-- For WS-C before HO-0: 535 tool names are shared by 1,116 tools, which affects DEC-9 parsing and maybe the card format. See `docs/data_audit.md` Q6.
-- Next: locate and download the ToolRet queries, Tool-REX, and ToolEQ, and record each exact source and revision.
+- Team decisions needed:
+  - Use the released counts (44,453 tools, 7,961 queries) instead of `PLAN.md`'s 43,215 and 7,615.
+  - Adopt Tool-REX-Queries as the query source.
+  - Agree the ToolEQ fallback.
+  - DEC-7 proposal: `dfull` is the released Tool-REX document. First check Tool-DE's code for how it serializes the JSON for indexing.
+- For WS-C before HO-0: tool names are not unique, which affects DEC-9 (audit Q6).
+- For WS-B (DEC-4): every query has an `instruction`. FP2 says not to use them.
+- The `ToolRet-Queries` clone is incomplete: it has LFS pointers but no data. Re-download it only if the team wants to verify that it is identical to Tool-REX-Queries.
+- The loader must handle 11 Tool-REX documents that are JSON-encoded twice.
+- Next: real loaders in `data.py` (FP3 Wed 18), once the team agrees on the points above.
