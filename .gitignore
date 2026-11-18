@@ -8,7 +8,7 @@ __pycache__/
 
 # Project data and run logs (never in git). Anchored to the repo root so that
 # tests/fixtures/runs/ and results/ stay tracked.
-/data/
+# /data/
 /runs/
 
 # Secrets and local settings
