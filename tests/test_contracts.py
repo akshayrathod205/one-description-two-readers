@@ -263,3 +263,23 @@ def test_summary_rejects_mixed_runs():
         RunSummary.from_records(
             [RunRecord(**record()), RunRecord(**record(run_id="other"))], backend="b"
         )
+
+
+def test_error_record_cannot_carry_a_finish_reason():
+    from odtr.contracts import ErrorInfo
+
+    with pytest.raises(ValueError, match="finish_reason"):
+        RunRecord(
+            **record(
+                raw_output=None,
+                parsed_name=None,
+                parsed_tool_id=None,
+                parse_failure=False,
+                correct=False,
+                prompt_tokens=None,
+                completion_tokens=None,
+                latency_s=None,
+                error=ErrorInfo(type="Timeout", message="x"),
+                finish_reason="stop",
+            )
+        )

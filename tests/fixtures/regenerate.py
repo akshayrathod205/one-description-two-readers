@@ -46,7 +46,12 @@ def _sanitize_runs(runs: Path) -> None:
         write_json(
             run_dir / "manifest.json",
             m.model_copy(
-                update={"owner": "fixture", "git_commit": "fixture", "hardware": {"cpu": "fixture"}}
+                update={
+                    "owner": "fixture",
+                    "git_commit": "fixture",
+                    "git_dirty": False,
+                    "hardware": {"cpu": "fixture"},
+                }
             ),
         )
         records = read_jsonl(run_dir / "records.jsonl", RunRecord)

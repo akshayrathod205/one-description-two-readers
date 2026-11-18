@@ -1,6 +1,6 @@
 {
   "backend": "mock (no model; fixtures only)",
-  "completed_at": "2026-11-15T16:15:57.976028Z",
+  "completed_at": "2026-11-18T20:02:24.033463Z",
   "condition_id": "unified/dfull/overlap",
   "config": {
     "base": {
@@ -35,19 +35,24 @@
     }
   },
   "config_hash": "e84a455818ac117da129d7f1b5fb1df736fbd801b53fc8d6bf2648dc922cb3a6",
-  "created_at": "2026-11-15T16:15:57.972555Z",
+  "created_at": "2026-11-18T20:02:24.027057Z",
   "data_hashes": {
     "pools/retrieved/overlap/dfull/dev.jsonl": "b01caf937d7f3ddd4c3305690654261248aa6a3fc6f97174cdd4a2e4855c07c6",
     "splits/dev.jsonl": "f8598a82718b8526aa4151b43f792da54e7842b4d2d53754789678d82fc35f90",
     "views/dfull.parquet": "4befdd9dd320eebd52385bb32e139835aa4282ad47633e363d1caf349009594d"
   },
   "git_commit": "fixture",
+  "git_dirty": false,
   "hardware": {
     "cpu": "fixture"
   },
   "models": {},
   "n_expected": 6,
   "owner": "fixture",
+  "prompt_hashes": {
+    "prompts/card_template.txt": "e546ed09f441fd6eef4c1e1f49e2b06f0ae59ac0ed6cf260ba707237b4ae95ff",
+    "prompts/selector_system.txt": "3e064a373a2c82ac17b89485cc13d8d0e91bc612a232feeb7bc68a483f029ad6"
+  },
   "run_id": "dev__unified__dfull__overlap__mock__t0",
   "seeds": {
     "global_seed": 6983

@@ -69,7 +69,7 @@ class RunConfig(BaseModel):
     retriever: str | None = None
     pool_type: Literal["retrieved", "oracle"]
     selector: str
-    split: Literal["dev", "test", "api_subset"]
+    split: Literal["dev", "test", "api_subset", "pilot"]
 
     @model_validator(mode="after")
     def _check_consistency(self) -> RunConfig:
