@@ -1,0 +1,34 @@
+# Run matrix (PLAN.md Phases 6 and 9). Proposed by WS-C, reviewed by the integration owner.
+#
+#   odtr selection expand --block pilot --out <dir>           one run config per cell x selector
+#   odtr selection run-block --block pilot --selector <name>  run them all (resumable)
+#
+# Selector names are keys in configs/models.yaml (`selectors` or `api`).
+# Retriever names are the directory names under $ODTR_DATA_ROOT/pools/retrieved/ (WS-B confirms
+# them with HO-6 + HO-8). In the `split_cells` section, cells with index == prompt are skipped: they
+# are the unified cells.
+
+blocks:
+  # FP3 pilot (DEC-12): 22 runs x 30 queries per selector.
+  pilot:
+    split: pilot
+    selectors: [qwen3-8b, qwen3-1.7b]
+    unified: # 10 runs
+      retrievers: [bm25, qwen3-embedding-0.6b]
+      views: [d0, d0_func, d0_tags, d0_whenlim, dfull]
+    oracle: # 8 runs; d0_queries and dcon need HO-7
+      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_pad, d0_queries, dcon]
+    split_cells: # 4 runs; dcon needs HO-7
+      retrievers: [qwen3-embedding-0.6b]
+      index_views: [d0, dfull]
+      prompt_views: [d0, dfull, dcon]
+
+  # FP3 Gemini cost check: 2 runs x 30 queries. The model is pinned under `api` in models.yaml.
+  pilot_api:
+    split: pilot
+    selectors: [gemini]
+    unified:
+      retrievers: [bm25]
+      views: [d0]
+    oracle:
+      views: [d0]

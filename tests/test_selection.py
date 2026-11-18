@@ -1,0 +1,458 @@
+"""WS-C: parser, OpenAI-compatible client, runner, pilot split, Rule 8 check, run matrix.
+
+No network: the OpenAI client talks to an in-process mock transport.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from collections import Counter
+
+import httpx2
+import pytest
+import yaml
+from conftest import FIXTURES
+
+from odtr.config import ConfigError, load_base, load_models
+from odtr.contracts import (
+    PoolRow,
+    RunManifest,
+    RunRecord,
+    SplitRow,
+    ViewRow,
+    read_json,
+    read_jsonl,
+    read_parquet,
+    write_jsonl,
+    write_parquet,
+)
+from odtr.selection import (
+    Completion,
+    MockSelector,
+    OpenAISelector,
+    expand_block,
+    parse_output,
+    run,
+    run_block,
+    run_config_name,
+)
+
+ORACLE_D0 = FIXTURES / "run_configs" / "oracle_d0.yaml"
+CANDIDATES = [("t1", "get_weather"), ("t2", "search_news"), ("t3", "Search_News_v2")]
+
+
+# --- Parser (DEC-9, proposed; PLAN.md Phase 6 edge cases) ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("get_weather", "t1"),  # exact match
+        ("'get_weather'", "t1"),  # quoted
+        ("`get_weather`", "t1"),  # backticks
+        ("**get_weather**", "t1"),  # markdown bold
+        ("get_weather.", "t1"),  # trailing punctuation
+        ("get_weather!\n", "t1"),
+        ("Tool name: get_weather", "t1"),  # label copied from the card template
+        ("GET_WEATHER", "t1"),  # unique case-insensitive match
+        ("search_news_v2", "t3"),  # case-insensitive, still unique
+        ("send_email", None),  # not a candidate
+        ("", None),  # empty output
+        ("   \n", None),
+        ("get_weather or search_news", None),  # names two tools
+        ("get_weather\nsearch_news", None),
+        ("The best tool is get_weather", None),  # no substring search
+        ("get_wether", None),  # no fuzzy matching
+    ],
+)
+def test_parser_edge_cases(raw, expected):
+    assert parse_output(raw, CANDIDATES)[1] == expected
+
+
+def test_parser_returns_the_candidate_name_not_the_raw_text():
+    assert parse_output("  GET_WEATHER.", CANDIDATES) == ("get_weather", "t1")
+
+
+def test_parser_refuses_duplicate_names():
+    # Audit question 6: if names are not unique, the name alone cannot pick a tool.
+    assert parse_output("dup", [("a", "dup"), ("b", "dup")]) == (None, None)
+
+
+def test_parser_prefers_exact_over_case_insensitive():
+    assert parse_output("Tool", [("a", "tool"), ("b", "Tool")]) == ("Tool", "b")
+
+
+def test_parser_keeps_a_name_that_ends_in_punctuation():
+    assert parse_output("v2.", [("a", "v2."), ("b", "v2")]) == ("v2.", "a")
+
+
+# --- OpenAI-compatible client --------------------------------------------------------------
+
+ENTRY = {
+    "model_id": "qwen3:1.7b",
+    "snapshot": "qwen3:1.7b@sha256:abc",
+    "backend": "ollama",
+    "backend_version": "0.19.0",
+    "precision": "Q4_K_M",
+    "extra_body": {"reasoning_effort": "none"},
+}
+
+
+def _chat_response(content, prompt_tokens=50, completion_tokens=3, reasoning=None):
+    message = {"role": "assistant", "content": content}
+    if reasoning is not None:
+        message["reasoning"] = reasoning
+    return {
+        "id": "x",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "qwen3:1.7b",
+        "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
+        "usage": {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        },
+    }
+
+
+def _first_card_name(request) -> str:
+    body = json.loads(request.content)
+    return re.search(r"Tool name: (\S+)", body["messages"][1]["content"]).group(1)
+
+
+class FakeEndpoint:
+    """An OpenAI-compatible server in-process. Answers with the first card's name, or with
+    `status` errors. Records every request body."""
+
+    def __init__(self, status: int = 200):
+        self.status = status
+        self.requests: list[dict] = []
+
+    def __call__(self, request):
+        self.requests.append(json.loads(request.content))
+        if self.status != 200:
+            return httpx2.Response(self.status, json={"error": {"message": "boom"}})
+        return httpx2.Response(200, json=_chat_response(f"`{_first_card_name(request)}`"))
+
+    def client(self):
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(self))
+
+
+def _selector(endpoint, monkeypatch, name="qwen3-1.7b", entry=ENTRY):
+    monkeypatch.setenv("BASE_URL", "http://fake/v1")
+    sel = load_base()["selection"]
+    return OpenAISelector(
+        name,
+        entry,
+        temperature=sel["temperature"],
+        max_tokens=sel["max_tokens"],
+        http_client=endpoint.client(),
+    )
+
+
+def _cards():
+    return [ViewRow(tool_id="t1", name="get_weather", text="Weather.", n_words=1)]
+
+
+def test_client_sends_fixed_decoding_and_extra_body(monkeypatch):
+    endpoint = FakeEndpoint()
+    selector = _selector(endpoint, monkeypatch)
+    out = asyncio.run(
+        selector.complete("q", "rain?", _cards(), "sys", "Request: rain?\nTool name: get_weather")
+    )
+    assert out == Completion("`get_weather`", 50, 3, None, finish_reason="stop")
+    (body,) = endpoint.requests
+    assert body["model"] == "qwen3:1.7b"
+    assert body["temperature"] == 0
+    assert body["max_tokens"] == load_base()["selection"]["max_tokens"]
+    assert body["reasoning_effort"] == "none"
+    assert [m["role"] for m in body["messages"]] == ["system", "user"]
+    assert selector.backend == "ollama 0.19.0 (Q4_K_M)"
+    assert selector.revision == ENTRY["snapshot"]
+
+
+def test_client_does_not_retry(monkeypatch):
+    endpoint = FakeEndpoint(status=500)
+    selector = _selector(endpoint, monkeypatch)
+    with pytest.raises(Exception, match="boom"):
+        asyncio.run(selector.complete("q", "rain?", _cards(), "s", "Tool name: get_weather"))
+    assert len(endpoint.requests) == 1  # Rule 5
+
+
+def test_client_reports_reasoning_returned_outside_content(monkeypatch):
+    def handler(request):
+        return httpx2.Response(200, json=_chat_response("", reasoning="Okay, the user..."))
+
+    monkeypatch.setenv("BASE_URL", "http://fake/v1")
+    selector = OpenAISelector(
+        "qwen3-1.7b",
+        ENTRY,
+        temperature=0,
+        max_tokens=8,
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
+    )
+    out = asyncio.run(selector.complete("q", "x", _cards(), "s", "u"))
+    assert out.raw_output == "" and out.reasoning == "Okay, the user..."
+
+
+def test_client_needs_an_endpoint(monkeypatch):
+    monkeypatch.delenv("BASE_URL", raising=False)
+    with pytest.raises(ConfigError, match="BASE_URL"):
+        OpenAISelector("qwen3-1.7b", ENTRY, temperature=0, max_tokens=8)
+
+
+def test_client_reads_endpoint_and_key_from_named_env_vars(monkeypatch):
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers.get("authorization")
+        return httpx2.Response(200, json=_chat_response("get_weather"))
+
+    monkeypatch.setenv("GEMINI_BASE_URL", "http://gemini.fake/v1")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    entry = {**ENTRY, "base_url_env": "GEMINI_BASE_URL", "api_key_env": "GEMINI_API_KEY"}
+    selector = OpenAISelector(
+        "gemini",
+        entry,
+        temperature=0,
+        max_tokens=8,
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
+    )
+    asyncio.run(selector.complete("q", "x", _cards(), "s", "u"))
+    assert seen["url"].startswith("http://gemini.fake/v1/")
+    assert seen["auth"] == "Bearer test-key"
+
+
+def test_models_yaml_selectors_are_pinned_with_thinking_off():
+    selectors = load_models()["selectors"]
+    assert {"qwen3-1.7b", "qwen3-8b"} <= set(selectors)
+    for entry in selectors.values():
+        assert entry["extra_body"] == {"reasoning_effort": "none"}
+
+
+# --- Runner ----------------------------------------------------------------------------------
+
+
+def test_runner_through_the_real_client(fixture_data_root, tmp_path, monkeypatch):
+    endpoint = FakeEndpoint()
+    cfg = tmp_path / "run.yaml"
+    cfg.write_text("prompt_view: d0\npool_type: oracle\nselector: qwen3-1.7b\nsplit: dev\n")
+    run_dir = run(cfg, tmp_path / "runs", selector=_selector(endpoint, monkeypatch))
+    manifest = read_json(run_dir / "manifest.json", RunManifest)
+    records = read_jsonl(run_dir / "records.jsonl", RunRecord)
+    assert manifest.status == "complete" and len(records) == manifest.n_expected
+    assert manifest.backend == "ollama 0.19.0 (Q4_K_M)"
+    assert manifest.models == {"qwen3-1.7b": ENTRY}
+    for r in records:
+        assert r.error is None and not r.parse_failure
+        assert r.parsed_tool_id == r.candidates[0]  # the fake names the first card
+        assert (r.prompt_tokens, r.completion_tokens) == (50, 3)
+    assert len(endpoint.requests) == len(records)
+
+
+def test_endpoint_errors_become_failure_records(fixture_data_root, tmp_path, monkeypatch):
+    cfg = tmp_path / "run.yaml"
+    cfg.write_text("prompt_view: d0\npool_type: oracle\nselector: qwen3-1.7b\nsplit: dev\n")
+    selector = _selector(FakeEndpoint(status=500), monkeypatch)
+    run_dir = run(cfg, tmp_path / "runs", selector=selector)
+    records = read_jsonl(run_dir / "records.jsonl", RunRecord)
+    assert records and all(r.error is not None and not r.correct for r in records)
+    assert read_json(run_dir / "manifest.json", RunManifest).status == "complete"
+
+
+class CountingSelector(MockSelector):
+    """Mock selector that tracks how many calls are in flight."""
+
+    def __init__(self):
+        super().__init__()
+        self.in_flight = self.peak = 0
+
+    async def complete(self, *args):
+        self.in_flight += 1
+        self.peak = max(self.peak, self.in_flight)
+        await asyncio.sleep(0.01)
+        self.in_flight -= 1
+        return await super().complete(*args)
+
+
+@pytest.mark.parametrize("concurrency", [1, 3])
+def test_concurrency_is_bounded(fixture_data_root, tmp_path, concurrency):
+    selector = CountingSelector()
+    run(ORACLE_D0, tmp_path / "runs", concurrency=concurrency, selector=selector)
+    assert selector.peak == concurrency  # 6 fixture dev queries > 3
+
+
+def test_selector_must_match_config(fixture_data_root, tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="does not match"):
+        run(ORACLE_D0, tmp_path / "runs", selector=_selector(FakeEndpoint(), monkeypatch))
+
+
+def test_unknown_selector_is_refused(fixture_data_root, tmp_path):
+    cfg = tmp_path / "run.yaml"
+    cfg.write_text("prompt_view: d0\npool_type: oracle\nselector: nope\nsplit: dev\n")
+    with pytest.raises(ConfigError, match="not pinned"):
+        run(cfg, tmp_path / "runs")
+
+
+def _make_pilot_split(root, n=3):
+    dev = read_jsonl(root / "splits" / "dev.jsonl", SplitRow)[:n]
+    pilot = [q.model_copy(update={"split": "pilot"}) for q in dev]
+    write_jsonl(root / "splits" / "pilot.jsonl", pilot)
+    return pilot
+
+
+def test_pilot_split_reads_dev_pools_filtered(fixture_data_root, tmp_path):
+    pilot = _make_pilot_split(fixture_data_root)
+    cfg = tmp_path / "run.yaml"
+    cfg.write_text(
+        "index_view: d0\nprompt_view: d0\nretriever: overlap\npool_type: retrieved\n"
+        "selector: mock\nsplit: pilot\n"
+    )
+    run_dir = run(cfg, tmp_path / "runs")
+    records = read_jsonl(run_dir / "records.jsonl", RunRecord)
+    assert {r.query_id for r in records} == {q.query_id for q in pilot}
+    assert all(r.split == "pilot" for r in records)
+    manifest = read_json(run_dir / "manifest.json", RunManifest)
+    assert manifest.status == "complete" and manifest.n_expected == len(pilot)
+    assert "pools/retrieved/overlap/d0/dev.jsonl" in manifest.data_hashes
+    assert run_dir.name.startswith("pilot__unified__d0__overlap__mock")
+
+
+def test_rule8_refuses_a_pool_tool_missing_from_the_prompt_view(fixture_data_root, tmp_path):
+    # A partial generated view (FP3 pilot exception) that misses one pool tool.
+    pools = read_jsonl(fixture_data_root / "pools" / "oracle" / "dev.jsonl", PoolRow)
+    dropped = pools[0].candidates[0]
+    view_path = fixture_data_root / "views" / "dcon.parquet"
+    rows = [r for r in read_parquet(view_path, ViewRow) if r.tool_id != dropped]
+    write_parquet(view_path, rows)
+    cfg = tmp_path / "run.yaml"
+    cfg.write_text("prompt_view: dcon\npool_type: oracle\nselector: mock\nsplit: dev\n")
+    with pytest.raises(ValueError, match="Rule 8") as e:
+        run(cfg, tmp_path / "runs")
+    assert dropped in str(e.value)
+    assert not (tmp_path / "runs").exists()  # refused before any manifest or call
+
+
+def test_missing_split_file_is_reported(fixture_data_root, tmp_path):
+    cfg = tmp_path / "run.yaml"
+    cfg.write_text("prompt_view: d0\npool_type: oracle\nselector: mock\nsplit: pilot\n")
+    with pytest.raises(FileNotFoundError, match="split 'pilot'"):
+        run(cfg, tmp_path / "runs")
+
+
+# --- Run matrix ------------------------------------------------------------------------------
+
+
+def test_pilot_block_is_22_runs_per_selector():
+    runs = expand_block("pilot")
+    per_selector = Counter(r["selector"] for r in runs)
+    assert per_selector == {"qwen3-8b": 22, "qwen3-1.7b": 22}
+    kinds = Counter(
+        "oracle"
+        if r["pool_type"] == "oracle"
+        else "unified"
+        if r["index_view"] == r["prompt_view"]
+        else "split"
+        for r in runs
+        if r["selector"] == "qwen3-1.7b"
+    )
+    assert kinds == {"unified": 10, "oracle": 8, "split": 4}
+    assert all(r["split"] == "pilot" for r in runs)
+    assert len({run_config_name(r) for r in runs}) == len(runs)
+
+
+def test_pilot_api_block_is_the_gemini_check():
+    runs = expand_block("pilot_api")
+    assert len(runs) == 2 and {r["selector"] for r in runs} == {"gemini"}
+
+
+def test_expand_filters_by_selector():
+    assert len(expand_block("pilot", selector="qwen3-1.7b")) == 22
+    with pytest.raises(ConfigError, match="no selector"):
+        expand_block("pilot", selector="gemini")
+
+
+def test_run_block_records_failures_and_continues(fixture_data_root, tmp_path):
+    matrix = tmp_path / "matrix.yaml"
+    matrix.write_text(
+        yaml.safe_dump(
+            {
+                "blocks": {
+                    "fx": {
+                        "split": "dev",
+                        "selectors": ["mock"],
+                        "unified": {"retrievers": ["overlap", "missing"], "views": ["d0"]},
+                        "oracle": {"views": ["d0", "dfull"]},
+                    }
+                }
+            }
+        )
+    )
+    runs = tmp_path / "runs"
+    report = run_block("fx", "mock", runs, matrix_path=matrix)
+    status = {r["condition_id"]: r["status"] for r in report["runs"]}
+    assert status == {
+        "unified/d0/overlap": "complete",
+        "unified/d0/missing": "failed",
+        "oracle/d0": "complete",
+        "oracle/dfull": "complete",
+    }
+    saved = json.loads((runs / "_blocks" / "fx__mock.json").read_text())
+    assert saved["runs"] == report["runs"]
+    # Rerunning is a no-op for complete runs (resume).
+    again = run_block("fx", "mock", runs, matrix_path=matrix)
+    assert [r["status"] for r in again["runs"]] == [r["status"] for r in report["runs"]]
+
+
+# --- S-6 additions: prompt hashes, git_dirty, finish_reason --------------------------------
+
+
+def test_manifest_records_prompt_hashes_and_git_state(fixture_data_root, tmp_path):
+    run_dir = run(ORACLE_D0, tmp_path / "runs")
+    manifest = read_json(run_dir / "manifest.json", RunManifest)
+    assert set(manifest.prompt_hashes) == {
+        "prompts/selector_system.txt",
+        "prompts/card_template.txt",
+    }
+    assert isinstance(manifest.git_dirty, bool)
+
+
+def test_resume_refuses_changed_prompt(fixture_data_root, tmp_path):
+    runs = tmp_path / "runs"
+    run_dir = run(ORACLE_D0, runs, limit=1)
+    m = json.loads((run_dir / "manifest.json").read_text())
+    m["prompt_hashes"]["prompts/selector_system.txt"] = "0" * 64  # as if the prompt was edited
+    (run_dir / "manifest.json").write_text(json.dumps(m))
+    with pytest.raises(RuntimeError, match="different prompt"):
+        run(ORACLE_D0, runs)
+
+
+def test_finish_reason_is_recorded(fixture_data_root, tmp_path, monkeypatch):
+    def handler(request):
+        body = _chat_response("get_wea", completion_tokens=64)
+        body["choices"][0]["finish_reason"] = "length"  # cut off at max_tokens
+        return httpx2.Response(200, json=body)
+
+    monkeypatch.setenv("BASE_URL", "http://fake/v1")
+    selector = OpenAISelector(
+        "qwen3-1.7b",
+        ENTRY,
+        temperature=0,
+        max_tokens=64,
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
+    )
+    cfg = tmp_path / "run.yaml"
+    cfg.write_text("prompt_view: d0\npool_type: oracle\nselector: qwen3-1.7b\nsplit: dev\n")
+    run_dir = run(cfg, tmp_path / "runs", selector=selector)
+    records = read_jsonl(run_dir / "records.jsonl", RunRecord)
+    assert all(r.finish_reason == "length" and r.parse_failure for r in records)
+
+
+def test_error_records_have_no_finish_reason(fixture_data_root, tmp_path):
+    run_dir = run(ORACLE_D0, tmp_path / "runs")
+    for r in read_jsonl(run_dir / "records.jsonl", RunRecord):
+        assert (r.finish_reason is None) == (r.error is not None)

@@ -1,5 +1,5 @@
 # Status — WS-0 (Integration and bootstrap)
-Last updated: 2026-11-17 by Akshay (Claude Code session)
+Last updated: 2026-11-18 by Akshay (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -24,17 +24,18 @@ Last updated: 2026-11-17 by Akshay (Claude Code session)
 - Workstreams assigned: WS-A Samarth (@sam-is-in-the-states), WS-B Ganesh (@Ganesh-U), WS-C Akshay (@akshayrathod205), WS-D Ackshay (@Ackshay206). Akshay is also WS-0.
 - `.gitignore` anchored (`/data/`, `/runs/`), so `tests/fixtures/runs/` and `results/` are tracked.
 - HO-1 (the artifact store) dropped in favour of git only (DEC-13).
+- DEC-1 decided 2026-11-18: external GPUs for FP4, arranged with the professor; approval takes a few days (`docs/decisions.md`).
 
 ## On hold (team decisions)
-- DEC-1, the reported-run backend: waiting on the professor's answer about the GPU cluster (asked 2026-11-17). The FP3 pilot doesn't wait for it.
 - DEC-11 (agentic scope): parked until after FP3.
 - HO issues on the GitHub board: skipped; `docs/status/` tracks the handoffs.
 
 ## Notes for next session
 - After the 2026-11-17 meeting: change the agreed entries in `docs/decisions.md` from "proposed" to "decided", and adjust the plan for anything the team changed.
 - Contract freeze PR (HO-0, Wed 18). Collect each member's review and include:
-  - the `pilot` split: add it to `Split` in `contracts.py` and to `RunConfig.split` in `config.py`. Pilot runs read the dev pools, the way `api_subset` reads the test pools;
-  - the open questions from earlier: lowercase categories; Tool-REX tags as a list; pool layout; oracle records with null `retriever` and `index_view`; long-format S-7; keep `--trial-id`; no retries.
+  - the `pilot` split: already added to `Split` in `contracts.py` and `RunConfig.split` in `config.py` on branch `ws-c/fp3-sprint`, which the WS-C runner needs. It still needs the members' sign-off with the rest of HO-0;
+  - S-6 reviewed by WS-C on branch `ws-c/fp3-sprint`: adds `finish_reason`, `prompt_hashes` and `git_dirty`, and keeps null oracle fields, `trial_id` and no retries (details in `docs/status/WS-C.md`). WS-D hadn't started, so WS-D follows it;
+  - still open: lowercase categories; Tool-REX tags as a list; pool layout; long-format S-7.
 - WS-0 FP3 tasks:
   - README: how to run each condition and get the metric summaries (Sat 21);
   - before submitting: make the repo public, check that no keys or data are in it, and build the zip.

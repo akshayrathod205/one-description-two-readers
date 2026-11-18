@@ -1,31 +1,53 @@
-"""STUB (WS-0 bootstrap). Owner: WS-C. Replace the mock selector with the OpenAI-compatible
-client, the DEC-9 parser, bounded async concurrency, and the run-matrix command (PLAN.md Phase 6).
+"""Selection (PLAN.md Phase 6; owner WS-C): cards, the DEC-9 parser, the selector clients, the
+runner, and the run-matrix expansion.
 
-What the real runner must keep from this stub:
+Rules the runner keeps:
 - Rule 1: the run config goes through `odtr.config.load_run_config`.
 - Rule 2: oracle runs verify `pools/oracle/MANIFEST.json` before the first call.
 - Rule 4: `assert_split_allowed` before anything else.
-- Rule 5 and Rule 7: one call per query, one record per call, no retries. A call that raises is
-  logged as a failure record (`error` set, scored incorrect), never skipped.
+- Rule 5 and Rule 7: one call per query, one record per call, no retries (the client is built
+  with `max_retries=0`). A call that raises is logged as a failure record (`error` set, scored
+  incorrect), never skipped.
+- Rule 8 (and its FP3 pilot exception): a run refuses to start if a tool in any of its pools has
+  no text in the prompt view.
 - Resume skips (query_id, trial_id) pairs already in records.jsonl, including failures, and
   refuses to resume a run whose config hash changed.
 - manifest.json at start and on completion; summary.json on completion.
+
+Selectors are named in run configs and resolved through `configs/models.yaml` (`selectors` or
+`api` group). `mock` is a deterministic stand-in used by the fixture pipeline and CI.
 """
 
 from __future__ import annotations
 
+import asyncio
 import getpass
+import json
+import os
 import platform
 import re
 import subprocess
 import time
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any, Protocol
 
 import typer
+import yaml
 
-from odtr.config import REPO_ROOT, ResolvedConfig, data_path, data_root, load_run_config
+from odtr.config import (
+    REPO_ROOT,
+    ConfigError,
+    ResolvedConfig,
+    data_path,
+    data_root,
+    load_models,
+    load_run_config,
+    make_condition_id,
+    parse_run_config,
+)
 from odtr.contracts import (
     ErrorInfo,
     PoolRow,
@@ -42,13 +64,111 @@ from odtr.contracts import (
 )
 from odtr.manifest import MANIFEST_NAME, assert_split_allowed, sha256_file, verify_manifest
 
-app = typer.Typer(help="Selector runs (S-6). STUB: mock selector only.", no_args_is_help=True)
+app = typer.Typer(help="Selector runs (S-6) and the run matrix.", no_args_is_help=True)
+
+MATRIX_PATH = REPO_ROOT / "configs" / "matrix.yaml"
+DEFAULT_CONCURRENCY = 4
+# One attempt per call (Rule 5). A call slower than this is logged as a failure record.
+REQUEST_TIMEOUT_S = 300.0
+# Which pool file each split reads. api_subset and pilot read a parent split's pools, filtered.
+POOL_SPLIT = {"dev": "dev", "test": "test", "api_subset": "test", "pilot": "dev"}
+# Environment variables an endpoint entry falls back to (see .env.example).
+DEFAULT_BASE_URL_ENV = "BASE_URL"
+DEFAULT_API_KEY_ENV = "API_KEY"
 
 MOCK_SELECTOR = "mock"
 MOCK_BACKEND = "mock (no model; fixtures only)"
 # Fixture queries on which the mock selector misbehaves, to exercise the failure paths.
 MOCK_ERROR_QUERY_IDS = frozenset({"q03"})  # the call raises -> failure record
 MOCK_UNPARSEABLE_QUERY_IDS = frozenset({"q06"})  # output names no candidate -> parse failure
+
+
+# --- Parser (DEC-9, proposed) ----------------------------------------------------------------
+
+# Formatting a model may wrap around the name: whitespace, quotes, backticks, markdown bold.
+_WRAPPING = " \t\r\n`'\"*"
+# A leading label copied from the card template, e.g. "Tool name: get_weather".
+_LABEL = re.compile(r"^tool(\s*name)?\s*:\s*", re.IGNORECASE)
+_TRAILING_PUNCT = ".,;:!"
+
+
+def _clean(text: str) -> str:
+    return _LABEL.sub("", text.strip(_WRAPPING)).strip(_WRAPPING)
+
+
+def _match(text: str, candidates: Sequence[tuple[str, str]]) -> tuple[str, str] | None:
+    exact = [(name, tid) for tid, name in candidates if name == text]
+    if len(exact) == 1:
+        return exact[0]
+    folded = [(name, tid) for tid, name in candidates if name.lower() == text.lower()]
+    if len(folded) == 1:
+        return folded[0]
+    return None
+
+
+def parse_output(raw: str, candidates: Sequence[tuple[str, str]]) -> tuple[str | None, str | None]:
+    """Proposed DEC-9 rule. `candidates` is [(tool_id, name), ...].
+
+    1. Remove formatting around the answer: whitespace, quotes, backticks, `**`, and a leading
+       "Tool name:" label.
+    2. Exact match on one candidate name; else a unique case-insensitive match.
+    3. Failing that, drop trailing sentence punctuation (`.,;:!`) and repeat step 2.
+
+    Nothing else is tried: no substring search, no fuzzy matching. Returns (parsed_name, tool_id),
+    or (None, None) for a parse failure, which is scored incorrect and kept.
+    """
+    cleaned = _clean(raw)
+    for text in (cleaned, _clean(cleaned.rstrip(_TRAILING_PUNCT))):
+        if text and (hit := _match(text, candidates)):
+            return hit
+    return None, None
+
+
+# --- Cards and prompt --------------------------------------------------------------------------
+
+
+def render_cards(card_template: str, cards: Sequence[ViewRow]) -> str:
+    """Candidates in pool order, one card each (PLAN.md Phase 6)."""
+    return "\n".join(card_template.format(name=c.name, text=c.text) for c in cards)
+
+
+def render_prompt(cfg: ResolvedConfig, query: str, cards: Sequence[ViewRow]) -> tuple[str, str]:
+    """System prompt and user message. Identical across conditions except for the card text."""
+    return render_prompt_from_base(cfg.base, query, cards)
+
+
+def render_prompt_from_base(
+    base: dict[str, Any], query: str, cards: Sequence[ViewRow]
+) -> tuple[str, str]:
+    sel = base["selection"]
+    system = (REPO_ROOT / sel["system_prompt"]).read_text(encoding="utf-8").strip()
+    card_tpl = (REPO_ROOT / sel["card_template"]).read_text(encoding="utf-8")
+    return system, f"Request: {query}\n\nCandidate tools:\n\n{render_cards(card_tpl, cards)}"
+
+
+# --- Selector clients --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Completion:
+    raw_output: str
+    prompt_tokens: int
+    completion_tokens: int
+    reasoning: str | None = None  # thinking text, if the backend returned it separately
+    finish_reason: str | None = None
+
+
+class Selector(Protocol):
+    name: str
+    revision: str
+    backend: str  # backend, version, and precision (Rule 6)
+    models: dict[str, Any]  # the models.yaml entries used, for the run manifest
+
+    async def complete(
+        self, query_id: str, query: str, cards: Sequence[ViewRow], system: str, user: str
+    ) -> Completion: ...
+
+    async def aclose(self) -> None: ...
 
 
 class MockSelectorError(RuntimeError):
@@ -60,7 +180,7 @@ def _words(text: str) -> set[str]:
 
 
 def mock_select(
-    query_id: str, query: str, cards: list[ViewRow], system: str, user: str
+    query_id: str, query: str, cards: Sequence[ViewRow], system: str, user: str
 ) -> tuple[str, int, int]:
     """Deterministic stand-in for the LLM. Never sees gold labels: it names, in backticks, the
     card sharing the most words with the query (first in shown order on ties), so prompt-view
@@ -77,31 +197,159 @@ def mock_select(
     return raw, len(system.split()) + len(user.split()), len(raw.split())
 
 
-def parse_output(raw: str, candidates: list[tuple[str, str]]) -> tuple[str | None, str | None]:
-    """Proposed DEC-9 rule: strip whitespace, quotes, and backticks; exact match on a candidate
-    name; else a unique case-insensitive match. Returns (parsed_name, tool_id) or (None, None)."""
-    cleaned = raw.strip().strip("`'\"").strip()
-    exact = [(n, t) for t, n in candidates if n == cleaned]
-    if len(exact) == 1:
-        return exact[0]
-    folded = [(n, t) for t, n in candidates if n.lower() == cleaned.lower()]
-    if len(folded) == 1:
-        return folded[0]
-    return None, None
+@dataclass
+class MockSelector:
+    name: str = MOCK_SELECTOR
+    revision: str = MOCK_SELECTOR
+    backend: str = MOCK_BACKEND
+    models: dict[str, Any] = field(default_factory=dict)
+
+    async def complete(
+        self, query_id: str, query: str, cards: Sequence[ViewRow], system: str, user: str
+    ) -> Completion:
+        raw, prompt_tokens, completion_tokens = mock_select(query_id, query, cards, system, user)
+        return Completion(raw, prompt_tokens, completion_tokens, finish_reason="stop")
+
+    async def aclose(self) -> None:
+        return None
 
 
-def render_prompt(cfg: ResolvedConfig, query: str, cards: list[ViewRow]) -> tuple[str, str]:
-    """System prompt and user message. Cards are rendered in pool order."""
-    sel = cfg.base["selection"]
-    system = (REPO_ROOT / sel["system_prompt"]).read_text(encoding="utf-8").strip()
-    card_tpl = (REPO_ROOT / sel["card_template"]).read_text(encoding="utf-8")
-    body = "\n".join(card_tpl.format(name=c.name, text=c.text) for c in cards)
-    return system, f"Request: {query}\n\nCandidate tools:\n\n{body}"
+def _message_reasoning(message: Any) -> str | None:
+    """Thinking text that some backends return outside `content` (Ollama: `reasoning`;
+    vLLM: `reasoning_content`)."""
+    extra = getattr(message, "model_extra", None) or {}
+    for key in ("reasoning", "reasoning_content"):
+        value = getattr(message, key, None) or extra.get(key)
+        if value:
+            return str(value)
+    return None
+
+
+class OpenAISelector:
+    """One OpenAI-compatible client for every backend (PLAN.md Phase 6): local Ollama, the
+    DEC-1 backend, and the API model. Only the endpoint, model ID, and `extra_body` change, and
+    all three come from the model's entry in `configs/models.yaml`:
+
+    - `model_id`: the name the endpoint expects (an Ollama tag, a Hugging Face repo ID, ...);
+    - `base_url_env` / `api_key_env`: environment variables holding the endpoint and key
+      (default `BASE_URL` / `API_KEY`). Keys live in `.env` only, never in the repo;
+    - `extra_body`: backend-specific request fields, e.g. how thinking is disabled.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        entry: dict[str, Any],
+        *,
+        temperature: float,
+        max_tokens: int,
+        http_client: Any = None,
+    ) -> None:
+        from openai import AsyncOpenAI
+
+        base_url_env = entry.get("base_url_env", DEFAULT_BASE_URL_ENV)
+        base_url = os.environ.get(base_url_env)
+        if not base_url:
+            raise ConfigError(f"{base_url_env} is not set; see .env.example and docs/serving.md")
+        # Local servers ignore the key, but the client requires one.
+        api_key = os.environ.get(entry.get("api_key_env", DEFAULT_API_KEY_ENV)) or "unused"
+        self.name = name
+        self.model_id = str(entry["model_id"])
+        self.revision = str(entry.get("revision") or entry["snapshot"])
+        self.backend = f"{entry['backend']} {entry['backend_version']} ({entry['precision']})"
+        self.models = {name: entry}
+        self.extra_body = dict(entry.get("extra_body") or {})
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self._client = AsyncOpenAI(
+            base_url=base_url,
+            api_key=api_key,
+            max_retries=0,  # Rule 5: no retries
+            timeout=REQUEST_TIMEOUT_S,
+            http_client=http_client,
+        )
+
+    async def complete(
+        self, query_id: str, query: str, cards: Sequence[ViewRow], system: str, user: str
+    ) -> Completion:
+        resp = await self._client.chat.completions.create(
+            model=self.model_id,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            temperature=self.temperature,
+            max_tokens=self.max_tokens,
+            extra_body=self.extra_body or None,
+        )
+        if not resp.choices:
+            raise RuntimeError("backend returned no choices")
+        if resp.usage is None:
+            raise RuntimeError("backend returned no token usage")
+        choice = resp.choices[0]
+        return Completion(
+            raw_output=choice.message.content or "",
+            prompt_tokens=resp.usage.prompt_tokens,
+            completion_tokens=resp.usage.completion_tokens,
+            reasoning=_message_reasoning(choice.message),
+            finish_reason=choice.finish_reason,
+        )
+
+    async def aclose(self) -> None:
+        await self._client.close()
+
+
+def model_entry(name: str) -> dict[str, Any]:
+    """The pinned `configs/models.yaml` entry for a selector or API model."""
+    models = load_models()
+    for group in ("selectors", "api"):
+        if name in models[group]:
+            return models[group][name]
+    known = sorted([*models["selectors"], *models["api"]])
+    raise ConfigError(
+        f"selector {name!r} is not pinned in configs/models.yaml (known: {known or 'none'})"
+    )
+
+
+def build_selector(name: str, base: dict[str, Any], http_client: Any = None) -> Selector:
+    if name == MOCK_SELECTOR:
+        return MockSelector()
+    sel = base["selection"]
+    return OpenAISelector(
+        name,
+        model_entry(name),
+        temperature=sel["temperature"],
+        max_tokens=sel["max_tokens"],
+        http_client=http_client,
+    )
+
+
+# --- Runner ------------------------------------------------------------------------------------
 
 
 def make_run_id(cfg: ResolvedConfig, trial_id: int) -> str:
     cond = cfg.condition_id.replace("/", "__")
     return f"{cfg.run.split}__{cond}__{cfg.run.selector}__t{trial_id}"
+
+
+def _git_dirty() -> bool:
+    """True if tracked files have uncommitted changes (untracked files are ignored)."""
+    try:
+        out = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return bool(out.stdout.strip())
+    except (OSError, subprocess.CalledProcessError):
+        return True  # unknown counts as dirty
+
+
+def prompt_hashes(base: dict[str, Any]) -> dict[str, str]:
+    """sha256 of the system prompt and card template, keyed by repo-relative path."""
+    sel = base["selection"]
+    return {
+        rel: sha256_file(REPO_ROOT / rel) for rel in (sel["system_prompt"], sel["card_template"])
+    }
 
 
 def _git_commit() -> str:
@@ -119,46 +367,121 @@ def _now() -> datetime:
 
 
 def _pool_path(cfg: ResolvedConfig) -> Path:
-    pool_split = "test" if cfg.run.split == "api_subset" else cfg.run.split
+    pool_split = POOL_SPLIT[cfg.run.split]
     pools = data_path("pools", cfg.base)
     if cfg.run.pool_type == "oracle":
         return pools / "oracle" / f"{pool_split}.jsonl"
     return pools / "retrieved" / cfg.run.retriever / cfg.run.index_view / f"{pool_split}.jsonl"
 
 
-def run(run_config: Path, runs_dir: Path, trial_id: int = 0, limit: int | None = None) -> Path:
-    """Run one config. `limit` stops after that many new calls (to test resume)."""
+def _require(path: Path, what: str) -> None:
+    if not path.is_file():
+        raise FileNotFoundError(f"{what} not found: {path}")
+
+
+def check_prompt_view_coverage(
+    pools: dict[str, PoolRow], views: dict[str, ViewRow], prompt_view: str
+) -> None:
+    """Rule 8 and its FP3 pilot exception: refuse a run whose pools hold a tool missing from
+    the prompt view (a partial generated view must cover every tool the run will show)."""
+    missing = sorted({t for p in pools.values() for t in p.candidates} - views.keys())
+    if missing:
+        shown = ", ".join(missing[:5]) + (" ..." if len(missing) > 5 else "")
+        raise ValueError(
+            f"{len(missing)} pool tools have no text in prompt view {prompt_view!r}: {shown} "
+            "(Rule 8). Regenerate the view for these tools or run another condition."
+        )
+
+
+def run(
+    run_config: Path,
+    runs_dir: Path,
+    trial_id: int = 0,
+    limit: int | None = None,
+    concurrency: int = DEFAULT_CONCURRENCY,
+    selector: Selector | None = None,
+) -> Path:
+    """Run one config. `limit` stops after that many new calls (to test resume). `selector`
+    replaces the one named in the config (tests only; its name must match)."""
+    return asyncio.run(
+        run_async(run_config, runs_dir, trial_id, limit, concurrency, selector=selector)
+    )
+
+
+async def run_async(
+    run_config: Path,
+    runs_dir: Path,
+    trial_id: int = 0,
+    limit: int | None = None,
+    concurrency: int = DEFAULT_CONCURRENCY,
+    selector: Selector | None = None,
+) -> Path:
+    if concurrency < 1:
+        raise ValueError("concurrency must be at least 1")
     cfg = load_run_config(run_config)
-    assert_split_allowed(cfg.run.split, views_dir=data_path("views", cfg.base))
-    if cfg.run.selector != MOCK_SELECTOR:
-        raise NotImplementedError("the stub runner only supports `selector: mock` (WS-C)")
+    assert_split_allowed(cfg.run.split, views_dir=data_path("views", cfg.base))  # Rule 4
 
     root = data_root()
     pool_path = _pool_path(cfg)
+    split_path = data_path("splits", cfg.base) / f"{cfg.run.split}.jsonl"
+    view_path = data_path("views", cfg.base) / f"{cfg.run.prompt_view}.parquet"
+    _require(split_path, f"split {cfg.run.split!r}")
+    _require(pool_path, "pool file")
+    _require(view_path, f"prompt view {cfg.run.prompt_view!r}")
     inputs = [pool_path]
     if cfg.run.pool_type == "oracle":
         verify_manifest(pool_path.parent)  # Rule 2
         inputs.append(pool_path.parent / MANIFEST_NAME)
-    split_path = data_path("splits", cfg.base) / f"{cfg.run.split}.jsonl"
-    view_path = data_path("views", cfg.base) / f"{cfg.run.prompt_view}.parquet"
     inputs += [split_path, view_path]
 
     queries = read_jsonl(split_path, SplitRow)
-    pools = {p.query_id: p for p in read_jsonl(pool_path, PoolRow)}
-    views = {v.tool_id: v for v in read_parquet(view_path, ViewRow)}
-    missing = [q.query_id for q in queries if q.query_id not in pools]
+    all_pools = {p.query_id: p for p in read_jsonl(pool_path, PoolRow)}
+    missing = [q.query_id for q in queries if q.query_id not in all_pools]
     if missing:
         raise ValueError(f"no pool for queries {missing} in {pool_path}")
+    pools = {q.query_id: all_pools[q.query_id] for q in queries}  # filtered for api_subset, pilot
+    views = {v.tool_id: v for v in read_parquet(view_path, ViewRow)}
+    check_prompt_view_coverage(pools, views, cfg.run.prompt_view)
 
+    if selector is None:
+        selector = build_selector(cfg.run.selector, cfg.base)
+    elif selector.name != cfg.run.selector:
+        raise ValueError(f"selector {selector.name!r} does not match config {cfg.run.selector!r}")
+
+    try:
+        return await _execute(
+            cfg, root, inputs, queries, pools, views, selector, runs_dir, trial_id, limit,
+            concurrency,
+        )  # fmt: skip
+    finally:
+        await selector.aclose()
+
+
+async def _execute(
+    cfg: ResolvedConfig,
+    root: Path,
+    inputs: list[Path],
+    queries: list[SplitRow],
+    pools: dict[str, PoolRow],
+    views: dict[str, ViewRow],
+    selector: Selector,
+    runs_dir: Path,
+    trial_id: int,
+    limit: int | None,
+    concurrency: int,
+) -> Path:
     run_id = make_run_id(cfg, trial_id)
     run_dir = Path(runs_dir) / run_id
     records_path, manifest_path = run_dir / "records.jsonl", run_dir / "manifest.json"
     created_at = _now()
+    prompts = prompt_hashes(cfg.base)
     done: set[tuple[str, int]] = set()
     if manifest_path.exists():
         prior = read_json(manifest_path, RunManifest)
         if prior.config_hash != cfg.config_hash:
             raise RuntimeError(f"{run_id} exists with a different config hash; refusing to resume")
+        if prior.prompt_hashes != prompts:
+            raise RuntimeError(f"{run_id} exists with a different prompt; refusing to resume")
         created_at = prior.created_at
     if records_path.exists():
         done = {(r.query_id, r.trial_id) for r in read_jsonl(records_path, RunRecord)}
@@ -173,26 +496,35 @@ def run(run_config: Path, runs_dir: Path, trial_id: int = 0, limit: int | None =
         git_commit=git_commit,
         config_hash=cfg.config_hash,
         config={"base": cfg.base, "run": cfg.run.model_dump(mode="json")},
-        selector=cfg.run.selector,
-        selector_revision=MOCK_SELECTOR,
-        backend=MOCK_BACKEND,
-        models={},
+        selector=selector.name,
+        selector_revision=selector.revision,
+        backend=selector.backend,
+        models=selector.models,
         data_hashes={p.relative_to(root).as_posix(): sha256_file(p) for p in inputs},
+        prompt_hashes=prompts,
+        git_dirty=_git_dirty(),
         seeds={"global_seed": cfg.base["global_seed"]},
-        hardware={"platform": platform.platform(), "python": platform.python_version()},
+        hardware={
+            "platform": platform.platform(),
+            "machine": platform.machine(),
+            "python": platform.python_version(),
+        },
         n_expected=len(queries),
         created_at=created_at,
     )
     write_json(manifest_path, manifest)
 
-    calls = 0
-    for q in queries:
-        if (q.query_id, trial_id) in done:
-            continue
-        if limit is not None and calls >= limit:
-            break
-        append_jsonl(records_path, _call(cfg, run_id, trial_id, git_commit, q, pools, views))
-        calls += 1
+    pending = [q for q in queries if (q.query_id, trial_id) not in done]
+    if limit is not None:
+        pending = pending[:limit]
+    sem = asyncio.Semaphore(concurrency)
+
+    async def one(q: SplitRow) -> None:
+        async with sem:
+            record = await _call(cfg, selector, run_id, trial_id, git_commit, q, pools, views)
+        append_jsonl(records_path, record)  # one event-loop thread: appends never interleave
+
+    await asyncio.gather(*(one(q) for q in pending))
 
     records = read_jsonl(records_path, RunRecord) if records_path.exists() else []
     keys = [(r.query_id, r.trial_id) for r in records]
@@ -201,12 +533,13 @@ def run(run_config: Path, runs_dir: Path, trial_id: int = 0, limit: int | None =
     if len(records) == len(queries):
         manifest = manifest.model_copy(update={"status": "complete", "completed_at": _now()})
         write_json(manifest_path, manifest)
-        write_json(run_dir / "summary.json", RunSummary.from_records(records, MOCK_BACKEND))
+        write_json(run_dir / "summary.json", RunSummary.from_records(records, selector.backend))
     return run_dir
 
 
-def _call(
+async def _call(
     cfg: ResolvedConfig,
+    selector: Selector,
     run_id: str,
     trial_id: int,
     git_commit: str,
@@ -217,16 +550,23 @@ def _call(
     pool = pools[q.query_id]
     cards = [views[t] for t in pool.candidates]
     system, user = render_prompt(cfg, q.text, cards)
-    raw = parsed_name = parsed_id = error = None
+    raw = parsed_name = parsed_id = error = finish_reason = None
     prompt_tokens = completion_tokens = latency = None
     started = _now()
     t0 = time.perf_counter()
     try:
-        raw, prompt_tokens, completion_tokens = mock_select(q.query_id, q.text, cards, system, user)
+        out = await selector.complete(q.query_id, q.text, cards, system, user)
         latency = time.perf_counter() - t0
+        raw, prompt_tokens, completion_tokens = (
+            out.raw_output,
+            out.prompt_tokens,
+            out.completion_tokens,
+        )
+        finish_reason = out.finish_reason
         parsed_name, parsed_id = parse_output(raw, [(c.tool_id, c.name) for c in cards])
     except Exception as e:  # noqa: BLE001 - every failure becomes a record (Rule 7)
         error = ErrorInfo(type=type(e).__name__, message=str(e))
+        raw = prompt_tokens = completion_tokens = latency = finish_reason = None
     finished = _now()
 
     retrieved = cfg.run.pool_type == "retrieved"
@@ -243,8 +583,8 @@ def _call(
         query_id=q.query_id,
         category=q.category,
         split=cfg.run.split,
-        selector=cfg.run.selector,
-        selector_revision=MOCK_SELECTOR,
+        selector=selector.name,
+        selector_revision=selector.revision,
         retriever=cfg.run.retriever,
         index_view=cfg.run.index_view,
         prompt_view=cfg.run.prompt_view,
@@ -262,17 +602,228 @@ def _call(
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
         latency_s=latency,
+        finish_reason=finish_reason,
         error=error,
     )
+
+
+# --- Run matrix --------------------------------------------------------------------------------
+
+
+def load_matrix(path: Path = MATRIX_PATH) -> dict[str, Any]:
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    blocks = data.get("blocks")
+    if not isinstance(blocks, dict) or not blocks:
+        raise ConfigError(f"{path} must define a non-empty `blocks` mapping")
+    return blocks
+
+
+def expand_block(
+    block: str, selector: str | None = None, path: Path = MATRIX_PATH
+) -> list[dict[str, Any]]:
+    """Run configs for one block of `configs/matrix.yaml`, in a fixed order, each validated
+    against the Rule 1 whitelist. `selector` keeps only that selector's runs."""
+    blocks = load_matrix(path)
+    if block not in blocks:
+        raise ConfigError(f"no block {block!r} in {path}; known: {sorted(blocks)}")
+    spec = blocks[block]
+    selectors = list(spec["selectors"])
+    if selector is not None:
+        if selector not in selectors:
+            raise ConfigError(f"block {block!r} has no selector {selector!r}: {selectors}")
+        selectors = [selector]
+    cells: list[dict[str, Any]] = []
+    unified = spec.get("unified") or {}
+    for retriever in unified.get("retrievers", []):
+        for view in unified.get("views", []):
+            cells.append(_cell("retrieved", view, view, retriever))
+    for view in (spec.get("oracle") or {}).get("views", []):
+        cells.append(_cell("oracle", None, view, None))
+    split = spec.get("split_cells") or {}
+    for retriever in split.get("retrievers", []):
+        for index_view in split.get("index_views", []):
+            for prompt_view in split.get("prompt_views", []):
+                if index_view != prompt_view:  # the diagonal is in the unified block
+                    cells.append(_cell("retrieved", index_view, prompt_view, retriever))
+    runs: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for sel in selectors:
+        for cell in cells:
+            cfg = {**cell, "selector": sel, "split": spec["split"]}
+            key = (sel, parse_run_config(cfg).condition_id)  # Rule 1
+            if key in seen:
+                raise ConfigError(f"block {block!r} lists {key} twice")
+            seen.add(key)
+            runs.append(cfg)
+    return runs
+
+
+def _cell(
+    pool_type: str, index_view: str | None, prompt_view: str, retriever: str | None
+) -> dict[str, Any]:
+    cell: dict[str, Any] = {"pool_type": pool_type, "prompt_view": prompt_view}
+    if pool_type == "retrieved":
+        cell |= {"index_view": index_view, "retriever": retriever}
+    return cell
+
+
+def run_config_name(cfg: dict[str, Any]) -> str:
+    """File name for an expanded run config, e.g. `qwen3-1.7b__split__d0+dcon__bm25.yaml`."""
+    cond = make_condition_id(
+        cfg["pool_type"], cfg.get("index_view"), cfg["prompt_view"], cfg.get("retriever")
+    )
+    return f"{cfg['selector']}__{cond.replace('/', '__')}.yaml"
+
+
+def write_block(
+    block: str, out_dir: Path, selector: str | None = None, matrix_path: Path = MATRIX_PATH
+) -> list[Path]:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for cfg in expand_block(block, selector, matrix_path):
+        p = out_dir / run_config_name(cfg)
+        p.write_text(yaml.safe_dump(cfg, sort_keys=True), encoding="utf-8")
+        paths.append(p)
+    return paths
+
+
+def run_block(
+    block: str,
+    selector: str,
+    runs_dir: Path,
+    concurrency: int = DEFAULT_CONCURRENCY,
+    configs_dir: Path | None = None,
+    matrix_path: Path = MATRIX_PATH,
+) -> dict[str, Any]:
+    """Run every config of one block for one selector, in order. A run that cannot start (a
+    missing pool or view, Rule 8) is recorded and skipped; the others continue. Writes
+    `runs_dir/_blocks/<block>__<selector>.json` with each run's outcome."""
+    configs_dir = Path(configs_dir or Path(runs_dir) / "_configs" / block)
+    outcomes = []
+    for path in write_block(block, configs_dir, selector, matrix_path):
+        cfg = load_run_config(path)
+        entry: dict[str, Any] = {"config": path.name, "condition_id": cfg.condition_id}
+        try:
+            run_dir = run(path, runs_dir, concurrency=concurrency)
+            status = read_json(run_dir / "manifest.json", RunManifest).status
+            entry |= {"run_id": run_dir.name, "status": status}
+        except Exception as e:  # noqa: BLE001 - record the failure, continue with the next run
+            entry |= {"status": "failed", "error": f"{type(e).__name__}: {e}"}
+        outcomes.append(entry)
+        typer.echo(f"{entry['status']:9s} {entry['condition_id']}  {entry.get('error', '')}")
+    report = {"block": block, "selector": selector, "finished_at": _now().isoformat(),
+              "runs": outcomes}  # fmt: skip
+    out = Path(runs_dir) / "_blocks" / f"{block}__{selector}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return report
+
+
+# --- Endpoint check (HO-4) ---------------------------------------------------------------------
+
+_CHECK_TOOLS = (
+    ("get_weather", "Returns the current weather and a 3-day forecast for a city."),
+    ("convert_currency", "Converts an amount between two currencies at today's rate."),
+    ("translate_text", "Translates text between languages."),
+)
+_CHECK_QUERIES = (
+    ("Will it rain in Boston tomorrow?", "get_weather"),
+    ("How much is 50 euros in US dollars?", "convert_currency"),
+    ("How do I say 'good morning' in Spanish?", "translate_text"),
+)
+
+
+async def check_endpoint(selector_name: str, base: dict[str, Any]) -> list[dict[str, Any]]:
+    """Send a few toy selection prompts and report output, tokens, latency, and whether any
+    thinking was produced (PLAN.md Phase 6: verify thinking is disabled)."""
+    selector = build_selector(selector_name, base)
+    cards = [ViewRow(tool_id=n, name=n, text=t, n_words=len(t.split())) for n, t in _CHECK_TOOLS]
+    candidates = [(c.tool_id, c.name) for c in cards]
+    results = []
+    try:
+        for i, (query, expected) in enumerate(_CHECK_QUERIES):
+            system, user = render_prompt_from_base(base, query, cards)
+            t0 = time.perf_counter()
+            out = await selector.complete(f"check{i}", query, cards, system, user)
+            latency = time.perf_counter() - t0
+            thinking = bool(out.reasoning) or "<think>" in out.raw_output.lower()
+            results.append(
+                {
+                    "query": query,
+                    "raw_output": out.raw_output,
+                    "parsed": parse_output(out.raw_output, candidates)[1],
+                    "expected": expected,
+                    "thinking": thinking,
+                    "prompt_tokens": out.prompt_tokens,
+                    "completion_tokens": out.completion_tokens,
+                    "latency_s": round(latency, 2),
+                }
+            )
+    finally:
+        await selector.aclose()
+    return results
+
+
+# --- CLI ---------------------------------------------------------------------------------------
+
+_RUNS_DIR = REPO_ROOT / "runs"
 
 
 @app.command("run")
 def run_cmd(
     run_config: Path,
-    runs_dir: Annotated[Path, typer.Option(help="Where run directories go.")] = REPO_ROOT / "runs",
+    runs_dir: Annotated[Path, typer.Option(help="Where run directories go.")] = _RUNS_DIR,
     trial_id: Annotated[int, typer.Option(min=0)] = 0,
     limit: Annotated[int | None, typer.Option(help="Stop after N new calls (testing).")] = None,
+    concurrency: Annotated[int, typer.Option(min=1, help="Calls in flight.")] = (
+        DEFAULT_CONCURRENCY
+    ),
 ) -> None:
-    """Run one run config with the mock selector."""
-    run_dir = run(run_config, runs_dir, trial_id=trial_id, limit=limit)
+    """Run one run config."""
+    run_dir = run(run_config, runs_dir, trial_id=trial_id, limit=limit, concurrency=concurrency)
     typer.echo(f"run: {run_dir}")
+
+
+@app.command("expand")
+def expand_cmd(
+    block: Annotated[str, typer.Option(help="Block name in configs/matrix.yaml.")],
+    out: Annotated[Path, typer.Option(help="Directory for the run configs.")],
+    selector: Annotated[str | None, typer.Option(help="Only this selector's runs.")] = None,
+) -> None:
+    """Expand one block of configs/matrix.yaml into run config files."""
+    paths = write_block(block, out, selector)
+    typer.echo(f"{len(paths)} run configs written to {out}")
+
+
+@app.command("run-block")
+def run_block_cmd(
+    block: Annotated[str, typer.Option(help="Block name in configs/matrix.yaml.")],
+    selector: Annotated[str, typer.Option(help="Selector to run.")],
+    runs_dir: Annotated[Path, typer.Option(help="Where run directories go.")] = _RUNS_DIR,
+    concurrency: Annotated[int, typer.Option(min=1, help="Calls in flight.")] = (
+        DEFAULT_CONCURRENCY
+    ),
+) -> None:
+    """Run every condition of one block for one selector. Resumable: rerun the same command."""
+    report = run_block(block, selector, runs_dir, concurrency=concurrency)
+    failed = [r for r in report["runs"] if r["status"] != "complete"]
+    typer.echo(f"{len(report['runs']) - len(failed)}/{len(report['runs'])} runs complete")
+    if failed:
+        raise typer.Exit(1)
+
+
+@app.command("check-endpoint")
+def check_endpoint_cmd(
+    selector: Annotated[str, typer.Option(help="Selector name in configs/models.yaml.")],
+) -> None:
+    """Send three toy prompts; fail if the model produces thinking (HO-4 check)."""
+    from odtr.config import load_base
+
+    results = asyncio.run(check_endpoint(selector, load_base()))
+    for r in results:
+        typer.echo(json.dumps(r, ensure_ascii=False))
+    if any(r["thinking"] for r in results):
+        typer.echo("FAIL: thinking was produced; fix `extra_body` in configs/models.yaml")
+        raise typer.Exit(1)
+    typer.echo("OK: no thinking produced")

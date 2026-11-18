@@ -14,9 +14,37 @@
 # Owners add their own entries, with integration-owner review (TEAM.md §2).
 
 # WS-C: Qwen3 selectors (thinking disabled).
-selectors: {}
+# FP3 pilot only (Rule 6 exception): local Ollama, 4-bit. `snapshot` is the Ollama tag plus the
+# manifest digest (`curl -s localhost:11434/api/tags`); `ollama pull` the tag and check that the
+# digest matches before running. Optional endpoint fields, read by odtr.selection:
+#   base_url_env / api_key_env: env vars with the endpoint and key (default BASE_URL / API_KEY)
+#   extra_body: backend-specific request fields. On Ollama's OpenAI-compatible endpoint,
+#     `think: false` does NOT disable Qwen3 thinking; `reasoning_effort: none` does (checked
+#     2026-11-18 on Ollama 0.19.0). On vLLM: chat_template_kwargs: {enable_thinking: false}.
+# FP4 entries (vLLM, bf16, Hugging Face commit) are added once the GPU is available (DEC-1).
+selectors:
+  qwen3-1.7b:
+    model_id: qwen3:1.7b
+    snapshot: qwen3:1.7b@sha256:8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7
+    backend: ollama
+    backend_version: 0.19.0
+    precision: Q4_K_M
+    extra_body:
+      reasoning_effort: none
+  qwen3-8b:
+    model_id: qwen3:8b
+    snapshot: qwen3:8b@sha256:500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41
+    backend: ollama
+    backend_version: 0.19.0
+    precision: Q4_K_M
+    extra_body:
+      reasoning_effort: none
 
-# WS-C: API reference model (DEC-2).
+# WS-C: API reference model (DEC-2). For the FP3 Gemini check, add an entry named `gemini`
+# with the exact model ID as both model_id and snapshot, backend: gemini-api,
+# backend_version: openai-compatible, precision: provider-managed (not disclosed),
+# base_url_env: GEMINI_BASE_URL, api_key_env: GEMINI_API_KEY, and the request field that
+# turns thinking off or to the minimum for that model.
 api: {}
 
 # WS-B: dense embedders.
