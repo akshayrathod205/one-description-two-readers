@@ -22,12 +22,14 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Status: proposed
 - Owner: WS-B
 - Decision: Qwen3-Embedding-0.6B, for both the oracle pools and the split-condition pools.
-- Why: `PLAN.md` §5: Tool-Embed was trained on expanded documents, so the general embedder is the neutral choice. It also runs on an M-series Mac.
+- Why: `PLAN.md` §5: Tool-Embed was trained on expanded documents, so the general embedder is the neutral choice. It also runs on an M-series Mac. Tool-REX reports Qwen3-Embedding-0.6B on both the original and the expanded documents (Table 2), so it is checked in both parts of the replication gate. Tool-Embed-0.6B is not reported on the original documents at all (`docs/replication.md` §2).
+- Config: `retrieval.oracle_retriever: qwen3-emb` in `configs/base.yaml`; pinned at `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` in `configs/models.yaml`.
 - Date:
 
 ## DEC-4: Query instructions for the dense embedders
 - Status: open (after FP3; belongs to the replication gate)
 - Owner: WS-B
+- FP3 pilot setting (not the decision): queries get the Qwen3 model-card instruction `"Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"`; documents get none; max sequence length 8192. This matches the `prompts.query` stored with the model and Tool-REX's Qwen3 code path with `is_inst=False` (`docs/replication.md` §3). The pilot pools are rechecked once DEC-4 is decided (M4).
 - Decision:
 - Why:
 - Date:

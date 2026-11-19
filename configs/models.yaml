@@ -19,8 +19,22 @@ selectors: {}
 # WS-C: API reference model (DEC-2).
 api: {}
 
-# WS-B: dense embedders.
-embedders: {}
+# WS-B: dense embedders. Revisions from https://huggingface.co/api/models/<model_id> ("sha"),
+# read 2026-11-15; see docs/replication.md. Loaded with sentence-transformers, which applies
+# each model's stored last-token pooling and L2 normalization.
+embedders:
+  qwen3-embedding-0.6b:
+    model_id: Qwen/Qwen3-Embedding-0.6B
+    revision: 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3
+    backend: sentence-transformers
+    backend_version: 6.3.0
+    precision: fp32
+  tool-embed-0.6b:
+    model_id: Lux1997/Tool-Embed-0.6B
+    revision: 103d16d3593dec6c6f2217be620febb846932f6a
+    backend: sentence-transformers
+    backend_version: 6.3.0
+    precision: fp32
 
 # WS-A: generator for d0_queries, dcon, d_errfb (DEC-5).
 generator: {}

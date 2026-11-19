@@ -34,5 +34,31 @@ runs_dir: runs
 # Owned by WS-A until the freeze: concatenation templates for the deterministic views (Phase 3a).
 views: {}
 
-# Owned by WS-B until the freeze: retriever settings (Phase 4).
-retrieval: {}
+# Owned by WS-B until the freeze: retriever settings (Phase 4). Retriever names are the keys
+# used in cache paths, pool paths, and run configs.
+retrieval:
+  # Tools cached per query (diagnostics). Reported metrics use the cutoff below.
+  top_n: 100
+  # Recall@k and nDCG@k cutoff; MRR is also cut off here (pools show only k = 10 tools).
+  metric_cutoff: 10
+  # DEC-3 (proposed; FP3 sprint plan): the dense retriever whose d0 ranking builds the oracle
+  # and split pools.
+  oracle_retriever: qwen3-emb
+  retrievers:
+    bm25:
+      type: bm25  # Pyserini LuceneSearcher, default parameters (k1 0.9, b 0.4); needs JDK 21
+    qwen3-emb:
+      type: dense
+      embedder: qwen3-embedding-0.6b  # key under `embedders` in configs/models.yaml
+      # FP3 pilot setting, pending DEC-4 (after FP3): the Qwen3 model-card instruction, as in
+      # Tool-REX's Qwen3 code path (docs/replication.md). Queries only; "" means none; null
+      # refuses to run. The pilot pools are rechecked once DEC-4 is decided (M4).
+      query_instruction: "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+      max_seq_length: 8192  # FP3 pilot setting, as in Tool-REX's Qwen3 path; model default 32768
+      batch_size: 16  # throughput and memory only
+    tool-embed:  # after FP3
+      type: dense
+      embedder: tool-embed-0.6b
+      query_instruction: null  # DEC-4 (after FP3)
+      max_seq_length: null
+      batch_size: 16
