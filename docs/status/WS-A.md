@@ -8,10 +8,10 @@ Last updated: 2026-11-18 by Samarth (Claude Code session)
   - HO-3 (FP3 scope), on `ws-a/static-views`.
 
 ## In progress
-- **HO-2 (FP3 scope): processed data and splits.** Branch `ws-a/loaders-splits`, PR to open. Files: `src/odtr/data.py`, `tests/test_data.py`.
+- **HO-2 (FP3 scope): processed data and splits.** Files: `src/odtr/data.py`, `tests/test_data.py`.
   - Rebuild with `make data`: 44,453 tools, 7,960 queries; dev 300, test 600, api_subset 200.
   - Splits manifest: `sha256:a206f565ef90538607c5b7f0264ecaa34384a3baa52fb163853e39118acc160a`.
-- **HO-3 (FP3 scope): the six static views for the whole catalog.** Branch `ws-a/static-views`, built on `ws-a/loaders-splits`. Files:
+- **HO-3 (FP3 scope): the six static views for the whole catalog.** Files:
   - `src/odtr/views/` (the stub `views.py` became a package: `static.py`, `generation.py`, `views.py` for the CLI, `__init__.py`);
   - `tests/test_views.py`;
   - the `views` section of `configs/base.yaml`;
