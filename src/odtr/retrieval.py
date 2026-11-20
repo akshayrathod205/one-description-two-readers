@@ -25,6 +25,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
@@ -219,10 +220,38 @@ def bm25_rank(
         _build_lucene_index(docs, partial, threads)
         partial.rename(index_dir / "index")  # only a finished index is ever reused
     searcher = LuceneSearcher(str(index_dir / "index"))
-    hits = searcher.batch_search(
-        [q.text for q in queries], [q.query_id for q in queries], k=top_n, threads=threads
-    )
-    return {q.query_id: [(h.docid, h.score) for h in hits[q.query_id]] for q in queries}
+    by_id = sorted(d.tool_id for d in docs)
+    out: dict[str, list[tuple[str, float]]] = {}
+    # Each hit carries its stored document, so 7,960 queries x 100 hits at once exhaust the
+    # default JVM heap. Search in chunks and keep only (tool_id, score).
+    for start in range(0, len(queries), BM25_CHUNK):
+        chunk = queries[start : start + BM25_CHUNK]
+        hits = searcher.batch_search(
+            [q.text for q in chunk], [q.query_id for q in chunk], k=top_n, threads=threads
+        )
+        for q in chunk:
+            ranking = [(h.docid, h.score) for h in hits[q.query_id]]
+            out[q.query_id] = fill_zero_scores(ranking, by_id, top_n)
+        del hits
+    searcher.close()
+    return out
+
+
+BM25_CHUNK = 500
+
+
+def fill_zero_scores(
+    ranking: list[tuple[str, float]], tool_ids_sorted: list[str], top_n: int
+) -> list[tuple[str, float]]:
+    """Lucene returns only tools sharing a term with the query; every other tool's BM25 score
+    is exactly 0. When fewer than `top_n` come back (16 of 7,960 queries on `d0`, one with no
+    match at all), the rest of the ranking is those tools at score 0, in `tool_id` order: a
+    fixed tie-break that does not depend on the gold labels."""
+    if len(ranking) >= top_n:
+        return ranking
+    seen = {t for t, _ in ranking}
+    filler = (t for t in tool_ids_sorted if t not in seen)
+    return ranking + [(t, 0.0) for t in itertools.islice(filler, top_n - len(ranking))]
 
 
 def _build_lucene_index(docs: list[ViewRow], out: Path, threads: int) -> None:
@@ -301,18 +330,61 @@ def sentence_transformer_encoder(settings: dict[str, Any], model: dict[str, Any]
     if settings.get("max_seq_length"):
         st.max_seq_length = int(settings["max_seq_length"])
     instruction = settings["query_instruction"]
+    batch_size = int(settings.get("batch_size", 32))
+    max_tokens = int(settings.get("max_batch_tokens") or 0)
 
     def encode(texts: list[str], is_query: bool) -> Any:
+        import numpy as np
+
         prompt = instruction if is_query and instruction else None
-        return st.encode(
-            texts,
-            prompt=prompt,
-            batch_size=int(settings.get("batch_size", 32)),
-            normalize_embeddings=True,
-            show_progress_bar=len(texts) > 1000,
-        )
+        if not max_tokens:
+            batches = [list(range(len(texts)))]
+        else:
+            ids = st.tokenizer(
+                [(prompt or "") + t for t in texts], add_special_tokens=True, truncation=False
+            )["input_ids"]
+            lengths = [min(len(x), st.max_seq_length) for x in ids]
+            batches = token_budget_batches(lengths, batch_size, max_tokens)
+        out: list[Any] = [None] * len(texts)
+        start, done, total = time.monotonic(), 0, len(texts)
+        for n, batch in enumerate(batches, 1):
+            emb = st.encode(
+                [texts[i] for i in batch],
+                prompt=prompt,
+                batch_size=batch_size,
+                normalize_embeddings=True,
+                show_progress_bar=not max_tokens and total > 1000,
+            )
+            for i, e in zip(batch, emb, strict=True):
+                out[i] = e
+            done += len(batch)
+            if total > 1000 and (n % 50 == 0 or done == total):
+                rate = done / (time.monotonic() - start)
+                print(
+                    f"  encoded {done}/{total} ({rate:.1f}/s, ~{(total - done) / rate / 60:.0f} min left)",
+                    flush=True,
+                )
+        return np.stack(out)
 
     return encode
+
+
+def token_budget_batches(lengths: list[int], max_batch: int, max_tokens: int) -> list[list[int]]:
+    """Indices grouped longest first so each batch pads to at most `max_tokens` tokens
+    (batch size x longest length) and holds at most `max_batch` texts. Batching changes only
+    memory use and speed, not the embeddings (padding is masked)."""
+    order = sorted(range(len(lengths)), key=lambda i: -lengths[i])
+    batches: list[list[int]] = []
+    current: list[int] = []
+    for i in order:
+        longest = lengths[current[0]] if current else lengths[i]
+        if current and (len(current) >= max_batch or (len(current) + 1) * longest > max_tokens):
+            batches.append(current)
+            current = []
+        current.append(i)
+    if current:
+        batches.append(current)
+    return batches
 
 
 def retriever_settings(name: str, base: dict[str, Any]) -> dict[str, Any]:
@@ -381,6 +453,10 @@ def build(
     """Write data/cache/{retriever}/{index_view}.parquet: the top `top_n` tools per query."""
     base = load_base()
     retrievers = retriever or [FIXTURE_RETRIEVER]
+    types = {retriever_settings(r, base)["type"] for r in retrievers}
+    if {"bm25", "dense"} <= types:
+        # Once Pyserini starts the JVM, FAISS searches in the same process segfault (macOS).
+        raise typer.BadParameter("run BM25 and dense retrievers as separate commands")
     views_dir = data_path("views", base)
     if view:
         if bad := sorted(set(view) - set(INDEX_VIEWS)):

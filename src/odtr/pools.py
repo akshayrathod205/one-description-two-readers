@@ -264,25 +264,39 @@ def validate_all(base: dict[str, Any], pools_dir: Path | None = None) -> dict[st
 # --- FP3 pilot -----------------------------------------------------------------------------
 
 
-def pilot_query_ids(base: dict[str, Any]) -> list[str]:
-    """Query IDs of the `pilot` split (S-2, from WS-A), checked to be dev queries.
-    Only `query_id` is read, so this works before the contracts add `pilot` to `Split`."""
+# PLAN.md §2: 10 dev queries per category (WS-A's `odtr data build --pilot-per-category`).
+PILOT_PER_CATEGORY = 10
+
+
+def pilot_query_ids(base: dict[str, Any]) -> tuple[list[str], str]:
+    """Query IDs of the `pilot` split (S-2, from WS-A), checked to be dev queries, and where
+    they came from. Only `query_id` is read, so this works before the contracts add `pilot`
+    to `Split`. Until `pilot.jsonl` exists (it needs HO-0), the IDs come from WS-A's own
+    `odtr.data.select_pilot` over dev, which is what `odtr data build` will write."""
     path = data_path("splits", base) / "pilot.jsonl"
-    if not path.is_file():
-        raise FileNotFoundError(f"{path} not found; the pilot split comes with HO-2 (WS-A)")
-    with path.open(encoding="utf-8") as f:
-        ids = [json.loads(line)["query_id"] for line in f if line.strip()]
-    dev = {q.query_id for q in _load_splits(base, ["dev"])["dev"]}
+    dev_rows = _load_splits(base, ["dev"])["dev"]
+    if path.is_file():
+        with path.open(encoding="utf-8") as f:
+            ids = [json.loads(line)["query_id"] for line in f if line.strip()]
+        source = "splits/pilot.jsonl"
+    else:
+        from odtr.data import select_pilot
+
+        typer.echo(f"note: {path} not found (needs HO-0); using odtr.data.select_pilot")
+        ids = [r.query_id for r in select_pilot(dev_rows, PILOT_PER_CATEGORY)]
+        source = f"odtr.data.select_pilot(dev, {PILOT_PER_CATEGORY}); pilot.jsonl not written yet"
+    dev = {q.query_id for q in dev_rows}
     if not ids or (outside := sorted(set(ids) - dev)):
         raise ValueError(f"pilot split must be a non-empty subset of dev; not in dev: {outside}")
-    return ids
+    return ids, source
 
 
 def pilot_tools(base: dict[str, Any]) -> dict[str, Any]:
     """Every tool the selector can see in the pilot: the candidates of every dev pool
     (retrieved and oracle) of a pilot query, plus each pilot query's labeled gold tool, which
     an oracle pool may inject. WS-A generates `d0_queries` and `dcon` for these tools."""
-    ids = set(pilot_query_ids(base))
+    pilot_ids, source = pilot_query_ids(base)
+    ids = set(pilot_ids)
     pools_dir = data_path("pools", base)
     files = sorted(pools_dir.glob("retrieved/*/*/dev.jsonl")) + sorted(
         pools_dir.glob("oracle/dev.jsonl")
@@ -296,6 +310,7 @@ def pilot_tools(base: dict[str, Any]) -> dict[str, Any]:
                 tools.update(row.candidates)
     return {
         "n_pilot_queries": len(ids),
+        "pilot_source": source,
         "pools": [p.relative_to(pools_dir).as_posix() for p in files],
         "oracle_included": (pools_dir / "oracle" / "dev.jsonl").is_file(),
         "n_tools": len(tools),

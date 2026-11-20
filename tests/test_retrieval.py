@@ -2,6 +2,8 @@
 
 import json
 import math
+import subprocess
+import sys
 
 import pytest
 from typer.testing import CliRunner
@@ -207,20 +209,40 @@ def test_unknown_retriever_refused():
 
 
 def _pyserini_works() -> bool:
-    try:
-        from pyserini.search.lucene import LuceneSearcher  # noqa: F401
-    except (ImportError, SystemError):  # missing extra, or the JVM fails to start (JDK < 21)
-        return False
-    return True
+    """Checked in a subprocess: on macOS the JVM and FAISS cannot share a process (whichever
+    starts second crashes it), so BM25 and dense retrieval always run separately."""
+    probe = "from pyserini.search.lucene import LuceneSearcher"
+    return (
+        subprocess.run([sys.executable, "-c", probe], check=False, capture_output=True).returncode
+        == 0
+    )
+
+
+_BM25_PROBE = """
+import json, sys
+from pathlib import Path
+from odtr.contracts import QueryRow, ViewRow
+from odtr.retrieval import bm25_rank
+docs = [ViewRow(tool_id=k, name="n_" + k, text=v, n_words=len(v.split()))
+        for k, v in json.loads(sys.argv[2]).items()]
+q = [QueryRow(query_id="q1", text="weather forecast", category="web", gold_tool_ids=["t1"])]
+print(json.dumps(bm25_rank(q, docs, 4, Path(sys.argv[1]))["q1"]))
+"""
 
 
 @pytest.mark.skipif(not _pyserini_works(), reason="needs odtr[retrieval] and a JDK 21")
-def test_bm25_ranks_the_matching_tool_first(tmp_path):
-    from odtr.retrieval import bm25_rank
-
-    q = [QueryRow(query_id="q1", text="weather forecast", category="web", gold_tool_ids=["t1"])]
-    res = bm25_rank(q, _docs(), 2, tmp_path)
-    assert res["q1"][0][0] == "t1"
+def test_bm25_ranks_the_matching_tool_first_and_fills_zero_scores(tmp_path):
+    texts = json.dumps({d.tool_id: d.text for d in _docs()})
+    out = subprocess.run(
+        [sys.executable, "-c", _BM25_PROBE, str(tmp_path), texts],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    ranking = json.loads(out.strip().splitlines()[-1])
+    assert ranking[0][0] == "t1" and ranking[0][1] > 0
+    assert [t for t, _ in ranking[1:]] == ["t2", "t3", "t4"]  # no term match: score 0, by id
+    assert all(score == 0 for _, score in ranking[1:])
     assert (tmp_path / "index").is_dir()
 
 
@@ -261,3 +283,29 @@ def test_cli_evaluate(fixture_data_root, tmp_path):
         _invoke(["retrieval", "evaluate", "--retriever", "overlap", "--exclude-split", "dev"])
     )
     assert excluded["metrics"]["all"]["n"] == 10 - 6  # 2 dev queries per category
+
+
+# --- Long-document batching and BM25 zero-score tail ---------------------------------------
+
+
+def test_token_budget_batches_cap_padded_tokens_and_cover_every_text():
+    from odtr.retrieval import token_budget_batches
+
+    lengths = [10, 500, 30, 500, 20, 1000]
+    batches = token_budget_batches(lengths, max_batch=3, max_tokens=1000)
+    assert sorted(i for b in batches for i in b) == list(range(6))
+    for b in batches:
+        assert len(b) <= 3
+        assert len(b) == 1 or len(b) * max(lengths[i] for i in b) <= 1000
+    assert batches[0] == [5]  # longest first, alone
+    assert batches[1] == [1, 3]
+
+
+def test_fill_zero_scores_completes_short_bm25_rankings():
+    from odtr.retrieval import fill_zero_scores
+
+    ranking = [("t3", 2.5)]
+    full = fill_zero_scores(ranking, ["t1", "t2", "t3", "t4"], 3)
+    assert full == [("t3", 2.5), ("t1", 0.0), ("t2", 0.0)]
+    assert fill_zero_scores([], ["t1", "t2"], 5) == [("t1", 0.0), ("t2", 0.0)]
+    assert fill_zero_scores(ranking, ["t1", "t3"], 1) == ranking
