@@ -70,14 +70,30 @@ Notes:
 
 ## 5. Our results
 
-Not run yet (after FP3). Command, once the real `d0` view and DEC-4 land:
+The replication gate is not run yet (after FP3). Commands, once DEC-4 lands (BM25 and dense
+retrievers always run as separate commands: on macOS the JVM and FAISS cannot share a process):
 
 ```bash
-odtr retrieval build --retriever bm25 --retriever qwen3-emb --view d0
+odtr retrieval build --retriever bm25 --view d0
+odtr retrieval build --retriever qwen3-emb --view d0
 odtr retrieval evaluate --retriever qwen3-emb --view d0 --gold toolret
 ```
 
 The gate uses `--gold toolret` (ToolRet labels only, as in the paper). The study's metrics use `--gold gq` (G(q) = labels + ToolEQ).
+
+### FP3: BM25 on the static index views (2026-11-19)
+
+All 7,960 queries, `--gold toolret` (ToolEQ is empty, so `gq` gives the same numbers). Pyserini BM25 with default parameters, so not comparable to Tool-REX's bm25s row (§3). Summaries are in `$ODTR_DATA_ROOT/metrics/bm25_{view}.json`.
+
+| View | nDCG@10 | Recall@10 | MRR@10 | nDCG@10 Web / Code / Customized | Mean of categories (nDCG@10) |
+|---|---|---|---|---|---|
+| `d0` | 0.279 | 0.357 | 0.290 | 0.304 / 0.251 / 0.192 | 0.249 |
+| `d0_func` | 0.302 | 0.384 | 0.318 | 0.332 / 0.259 / 0.221 | 0.271 |
+| `d0_tags` | 0.302 | 0.386 | 0.317 | 0.332 / 0.255 / 0.224 | 0.270 |
+| `d0_whenlim` | 0.282 | 0.365 | 0.292 | 0.305 / 0.270 / 0.180 | 0.252 |
+| `dfull` | 0.308 | 0.396 | 0.324 | 0.340 / 0.261 / 0.225 | 0.275 |
+
+Qwen3-Embedding-0.6B: not run yet (see `docs/status/WS-B.md` for the compute question).
 
 ## 6. FP3 pilot retrieval settings
 
@@ -91,11 +107,15 @@ Not reported as a replication. These settings are recorded so they can be checke
 | Max sequence length | 8192 (Tool-REX's Qwen3 path; model default 32768) | `configs/base.yaml` |
 | Oracle and split pools | `qwen3-emb` `d0` ranking (proposed DEC-3); dev only | `odtr pools build --split dev` |
 | Index views | `d0`, `d0_func`, `d0_tags`, `d0_whenlim`, `dfull` | |
+| Short BM25 rankings | Lucene returns only tools sharing a term with the query. On `d0`, 16 of 7,960 queries get fewer than 100 hits, 5 fewer than 10, and one (`metatool_which_query_150`) none; one dev query is affected (`toolbench_sam_query_121`, 4 hits). The rest of the ranking is the remaining tools at their true BM25 score of 0, in `tool_id` order (a tie-break independent of the gold labels) | `retrieval.fill_zero_scores` |
+| Dense batching | At most 16 texts and 16,384 padded tokens per batch (`max_batch_tokens`), longest first. Memory only: on a 64-text sample the embeddings equal plain batching exactly (max difference 0.0) | `configs/base.yaml` |
+
+Real data (2026-11-19): the splits manifest is `sha256:e8fdd0d5…` on macOS. It matches WS-A's `a206f565…` once the files are converted to CRLF line endings: same content, written on Windows (`contracts.write_jsonl` does not fix `newline`; issue drafted for WS-0).
 
 Commands, once HO-2 and HO-3 land (`make data views` first):
 
 ```bash
-odtr retrieval build --retriever bm25 --retriever qwen3-emb \
+odtr retrieval build --retriever bm25 \
   --view d0 --view d0_func --view d0_tags --view d0_whenlim --view dfull
 odtr retrieval evaluate --retriever qwen3-emb --view d0      # metrics on all queries, per view
 odtr pools build --split dev                                  # dev retrieved + frozen dev oracle

@@ -196,6 +196,7 @@ def test_pilot_tools_cover_every_pool_and_injected_gold(fixture_data_root, tmp_p
         }
     assert set(result["tool_ids"]) == expected and "t20" in result["tool_ids"]
     assert result["n_pilot_queries"] == 1 and result["oracle_included"] is True
+    assert result["pilot_source"] == "splits/pilot.jsonl"
     assert result["tool_ids"] == sorted(result["tool_ids"])
 
 
@@ -208,11 +209,15 @@ def test_pilot_tools_rejects_non_dev_queries(fixture_data_root):
         pilot_query_ids(load_base())
 
 
-def test_pilot_tools_needs_the_pilot_split(fixture_data_root):
-    from odtr.pools import pilot_query_ids
+def test_pilot_ids_fall_back_to_select_pilot_until_the_file_exists(fixture_data_root, monkeypatch):
+    from odtr import pools
 
-    with pytest.raises(FileNotFoundError, match="HO-2"):
-        pilot_query_ids(load_base())
+    monkeypatch.setattr(pools, "PILOT_PER_CATEGORY", 1)  # the fixture has 2 dev queries each
+    ids, source = pools.pilot_query_ids(load_base())
+    assert ids == ["q05", "q10", "q02"]  # first dev query of each category, dev's order
+    assert source.startswith("odtr.data.select_pilot")
+    _write_pilot(fixture_data_root, ["q10"])
+    assert pools.pilot_query_ids(load_base()) == (["q10"], "splits/pilot.jsonl")
 
 
 def test_export_copies_dev_pools_and_frozen_oracle(unfrozen, tmp_path):

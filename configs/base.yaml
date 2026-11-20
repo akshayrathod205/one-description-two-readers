@@ -92,6 +92,9 @@ retrieval:
       query_instruction: "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
       max_seq_length: 8192  # FP3 pilot setting, as in Tool-REX's Qwen3 path; model default 32768
       batch_size: 16  # throughput and memory only
+      # Memory only: a batch pads to at most this many tokens (texts x longest), so long tools
+      # are encoded a few at a time. Needed on a 16 GB Mac; does not change the embeddings.
+      max_batch_tokens: 16384
     tool-embed:  # after FP3
       type: dense
       embedder: tool-embed-0.6b
