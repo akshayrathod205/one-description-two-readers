@@ -62,7 +62,11 @@ For the other files, see each folder's `SOURCE.json`: `raw/toolret/queries/` (35
 - `tool_profile` holds the four Tool-REX fields: `function` (str), `tags` (list of str; one tool has a str), `when_to_use` (str), and `limitation` (str, singular).
 - Example (`ultraTool_tool_0`): `{"function": "Counts the total number of characters in a specified file", "tags": ["file analysis", "character count", "text processing", "file statistics", "content analysis"]}`.
 - Tags per tool: min 0, median 5, max 20.
-- **11 tools have no profile.** Their `documentation` is JSON-encoded twice: it decodes to a string, which decodes again to the ToolRet document with no `tool_profile` (web 3, code 5, customized 3; for example `t_eval_dialog_tool_16`, `apibank_tool_8`, `craft_Vqa_tool_392`, `gorilla_huggingface_tool_58`). The loader must handle this.
+- **11 tools have no usable profile** (web 3, code 5, customized 3; for example `t_eval_dialog_tool_16`, `apibank_tool_8`, `craft_Vqa_tool_392`, `gorilla_huggingface_tool_58`).
+  - Their `documentation` is a JSON string whose content is **malformed JSON**. It contains `tool_profile` text and an extra `example_usage` field, but it does not parse, so neither the document nor the profile can be recovered.
+  - The loader gives these tools no profile (all fields null).
+  - One more tool has an empty `tool_profile`. So 44,441 tools have a usable profile.
+  - *Corrected 2026-11-18. An earlier version of this audit said these documents decode to the ToolRet document; they do not decode at all.*
 
 Field coverage (non-empty):
 
@@ -83,7 +87,8 @@ Field coverage (non-empty):
 - `labels` is a list of `{id, doc, relevance}`.
   - All 14,106 labels have relevance 1, and every label ID exists in the catalog.
   - 2,831 label `doc` values differ from the catalog document; they are an older format of the same tool (for example, apibank labels have `expressions` and `path` keys). Use only the label `id`, and take tool text from the catalog.
-- Every query has a non-empty `instruction`. FP2 says retrieval runs without query instructions, because ToolRet's instructions were generated with access to the gold tools. Flag this for WS-B (DEC-4).
+- Every query has a non-empty `instruction`. FP2 says retrieval runs without query instructions, because ToolRet's instructions were generated with access to the gold tools. The loader drops the field. Tool-DE's code also defaults to no instructions (`is_inst=False` in `tool_de/eval.py`). Flag this for WS-B (DEC-4).
+- **One query has empty text:** `mnms_query_17` (web). It can be neither retrieved nor shown to a selector, so the loader excludes it. `queries.parquet` has 7,960 queries.
 
 ## 5. Audit questions (`PLAN.md` Phase 1)
 
@@ -105,14 +110,22 @@ Field coverage (non-empty):
 - `when_to_use` and `limitation` exist for only about a third and a quarter of tools. So `d0_whenlim` equals `d0` for about 60% of tools, and `dfull` adds only `function` and `tags` for most of them. This matches FP2 ("when-to-use and limitations where supported").
 
 ### Q3. Is Tool-REX's full expanded document released? (DEC-7)
-**Yes, in effect.** The released Tool-REX document is the ToolRet JSON with the `tool_profile` object added (§3). There is no separate flattened text field.
+**Yes.** The released Tool-REX document is the ToolRet JSON with the `tool_profile` object added (§3). There is no separate flattened text field.
 
-How Tool-DE turns this JSON into indexed text (raw JSON string, or a flattening template) has to be read from their code (`github.com/EIT-NLP/Tool-DE`). The replication gate depends on matching it. Not yet checked.
+**How Tool-DE indexes it** (checked in `github.com/EIT-NLP/Tool-DE`, `tool_de/eval.py` and `tool_de/config.py`):
+- The code loads `Lux1997/Tool-DE-Tools`, which now redirects to `Lux1997/Tool-REX-Tools` at the revision we downloaded (`89a6d1eb`).
+- Dense retrieval embeds `tool['documentation']`, the JSON string itself, with no template.
 
-**DEC-7 proposal (not yet decided):**
-- `dfull` is the released Tool-REX document, serialized the way Tool-DE indexes it.
-- The single-field views add one field of `tool_profile` to `d0`, with the same serialization.
-- The 11 tools without a profile use `d0` for every view.
+**Serialization:**
+- Tool-REX strings are `json.dumps(doc, ensure_ascii=False)` (44,442 of 44,442 parseable documents).
+- ToolRet strings are `json.dumps(doc)` with ASCII escaping; 950 tools differ between the two only in that escaping.
+- Rebuilding `d0` plus the full `tool_profile` with `ensure_ascii=False` reproduces the released Tool-REX document **byte for byte for all 44,441 tools with a usable profile**.
+
+**DEC-7** is recorded in `docs/decisions.md` as proposed:
+- `dfull` is the released document.
+- Every view uses `json.dumps(..., ensure_ascii=False)`.
+- The single-field views use `d0` plus a partial `tool_profile`.
+- The 12 tools without a usable profile use `d0` in every Tool-REX view.
 
 ### Q4. ToolEQ coverage
 **ToolEQ is not publicly released.** What the paper (arXiv 2609.08327 v1) says:
@@ -152,18 +165,90 @@ Positives per query: 1 → 4,402; 2 → 1,937; 3 → 1,089; 4 → 264; 5 → 145
   - make names unique in the views, for example by adding a suffix to duplicates, which must be identical across all nine views (Rule 8);
   - or show the selector an identifier that is unique within the pool.
 - Raise this with WS-C before the contracts freeze (HO-0).
+- **Two tools have an empty name:** `toolink_tool_636` and `toolbench_sam_tool_95` (`"name": ""`). The loader uses the tool ID as their `name`, and leaves the document text unchanged.
 
 ### Q7. Re-Invoke query-generation prompt
-Not answered yet.
+**Yes, it is published:** Chen et al., *Re-Invoke* (EMNLP Findings 2024), Appendix A, Fig. 4.
+
+What Re-Invoke does:
+- The prompt asks the LLM to act as an assistant with access to the API, and to write one user query that the API could handle. The query must include specific values for the required parameters.
+- They generate 10 queries per tool by sampling `text-bison@001` at temperature 0.7, one query per call (§4.3).
+- Each query is appended to the document as `Documentation: <doc> Query: <query>`.
+
+Our adaptation, `prompts/gen_example_queries.txt`, is written in our own words:
+- one greedy call asks for 5 queries as a JSON array: 5 per tool per `PLAN.md`, with deterministic decoding;
+- the queries must include specific values for the required parameters, as in Re-Invoke;
+- the queries must differ from each other, which replaces Re-Invoke's sampling;
+- the queries must not name the tool;
+- the queries are added to the `d0` JSON under `example_queries`, which keeps the DEC-7 serialization, instead of Re-Invoke's text concatenation.
 
 ## 6. Other observations
 
 - 994 ToolRet tools have an empty or missing `description` (web 993, code 1). For example, all 33 `mnms` tools have no `description` key. Their `d0` text is the rest of the JSON, so this is not an empty-text failure, but it is worth knowing for `dcon` generation.
 - 52 `documentation` strings are exact duplicates of another tool's.
-- The largest web document is 14,613 words, which would dominate a selector prompt. Check the `d0` length distribution once views are built, and decide whether `d0` needs truncation. A truncation rule would apply to every view, so it is a team decision.
+- **Long documents.** The largest web document is 14,613 words, which would dominate a selector prompt.
+  - Number of `d0` documents over 300 words: 461; over 500: 211; over 1,000: 92; over 2,000: 35.
+  - A pool that contains one of these makes the prompt very long. Decide whether `d0` needs truncation. A truncation rule would apply to every view, so it is a team decision (with WS-C, who owns the prompt).
+- **One tool's documentation contains a split query's text (Rule 3).**
+  - `craft_Vqa_tool_522` is a code tool, and its documentation contains the string literal `"What kind of establishment is this?"`. That is the full text of `craft_Vqa_query_52`, which is in test and in api_subset.
+  - A scan of all 44,453 `d0` documents against every split query of 20 characters or more found no other case.
+  - Generation keeps this tool, because the text is already in the catalog and every view shows it anyway. The guard allows query text only when it appears in the tool's own ToolRet document, and records the overlap in the generation log (`rule3_catalog_overlaps`). Query IDs, and query text from any other source, still stop generation.
+  - The alternative is to drop `craft_Vqa_query_52` from test, which would change the test split; that would need the team.
 
-## 7. View statistics
-Not started (Phase 3a).
+## 7. Processed data and splits (`make data`)
 
-## 8. Generated samples
-Not started (Phase 3b).
+Built 2026-11-18 by `odtr data build` (`src/odtr/data.py`), from the raw files in §1.
+
+| File | Rows |
+|---|---|
+| `processed/tools.parquet` | 44,453 (web 37,292, code 3,794, customized 3,367) |
+| `processed/toolrex.parquet` | 44,453; usable profile 44,441, `when_to_use` 16,261, `limitations` 11,912 |
+| `processed/queries.parquet` | 7,960 (`mnms_query_17` excluded: empty text) |
+| `processed/tooleq.parquet` | 0 (ToolEQ not released, Q4) |
+| `splits/dev.jsonl` | 300 (100 per category) |
+| `splits/test.jsonl` | 600 (200 per category), disjoint from dev |
+| `splits/api_subset.jsonl` | 200 drawn from test (code 67, customized 67, web 66) |
+| `splits/pilot.jsonl` | not written yet: `contracts.Split` has no `pilot` (HO-0, WS-0). It will be the first 10 dev queries per category in dev's seeded order |
+
+- **Splits manifest:** `sha256:a206f565ef90538607c5b7f0264ecaa34384a3baa52fb163853e39118acc160a`, with `global_seed` 6983.
+- Two independent builds produced identical split files.
+- Every gold set is the labeled tool alone (`tooleq_covered = false`).
+
+## 8. View statistics
+
+Built 2026-11-18 by `odtr views build` (`src/odtr/views/`), following DEC-7 and DEC-8 (`configs/base.yaml`, `views`). All six static views cover all 44,453 tools with identical tool IDs and names (Rule 8), and the contract check passes.
+
+Words per tool (whitespace-separated, `ViewRow.n_words`):
+
+| View | Tools | min | median | mean | p95 | max |
+|---|---|---|---|---|---|---|
+| `d0` | 44,453 | 4 | 49 | 69.7 | 152 | 14,613 |
+| `d0_func` | 44,453 | 11 | 60 | 80.8 | 164 | 14,623 |
+| `d0_tags` | 44,453 | 12 | 58 | 78.9 | 161 | 14,620 |
+| `d0_whenlim` | 44,453 | 4 | 54 | 77.0 | 172 | 14,613 |
+| `dfull` | 44,453 | 16 | 74 | 96.0 | 191 | 14,629 |
+| `d0_pad` | 44,453 | 16 | 74 | 96.0 | 191 | 14,629 |
+
+- **`dfull`** is byte-identical to the released Tool-REX document for all 44,441 tools that have a usable profile.
+- **`d0_pad`** has exactly the same word count as `dfull` for every tool.
+- **Tools whose text is identical to `d0`:**
+  - `d0_func`: 12 (no usable profile);
+  - `d0_tags`: 13 (one more tool has no tags);
+  - `d0_whenlim`: 28,088 (63%, no `when_to_use` and no `limitation`);
+  - `dfull` and `d0_pad`: 12.
+- `dfull` adds 26 words to `d0` on average (mean 96.0 vs 69.7).
+- **File hashes** in `$ODTR_DATA_ROOT/views/` (pyarrow version pinned by `uv.lock`):
+
+| File | SHA-256 |
+|---|---|
+| `d0.parquet` | `7a9d4c06de591821d504b1cec2d28aa8c671a7b2f82e58dcba8e659baf595e0c` |
+| `d0_func.parquet` | `23c4fd44b261005e95693aa29ea680e3ad1418305f776e6717527dc5d5d6c0f6` |
+| `d0_tags.parquet` | `8e41103c143cfff2b4fa0cd37c760ed6f3fce7a4aed2a4a4d41a11a85879b849` |
+| `d0_whenlim.parquet` | `ddd5869b8121378ffce3a8b1f65ef5150fd908597a9f93b6a6b35e28c3e4e54d` |
+| `dfull.parquet` | `b65d6f80287cf65a67868a21a282b66553785d89675e67f69e93433e7f9466ef` |
+| `d0_pad.parquet` | `40dffaeeb8cd9fdda11b8e1c2c384853dc8b1f336a455826a24d2b392a48d6ba` |
+
+## 9. Generated samples
+Not started: generation waits for WS-C's endpoint (HO-4) and WS-B's pilot tool list.
+- The generation code and the prompts (`prompts/gen_example_queries.txt`, `prompts/gen_dcon.txt`) are ready, and have been tested against a mock client.
+- A mock dry run on 50 real tools worked end to end.

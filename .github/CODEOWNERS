@@ -23,7 +23,7 @@
 
 # --- WS-A: data and views (Samarth) ---
 /src/odtr/data.py              @sam-is-in-the-states
-/src/odtr/views.py             @sam-is-in-the-states
+/src/odtr/views/               @sam-is-in-the-states
 /prompts/gen_*.txt             @sam-is-in-the-states
 /docs/data_audit.md            @sam-is-in-the-states
 /docs/status/WS-A.md           @sam-is-in-the-states

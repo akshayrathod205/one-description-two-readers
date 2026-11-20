@@ -1,0 +1,10 @@
+An assistant reads a list of tools, each shown as a name and a description, and must pick the one tool that answers a user's request. Below are cases where it picked the wrong tool. Each case shows the request, the description of the tool it picked, and the description of the correct tool.
+
+Study why the descriptions led to the wrong choice. Then write at most 10 general guidelines for writing tool descriptions that would prevent such mistakes.
+
+Each guideline must be general advice about how to write a description. Do not quote or paraphrase any request, and do not name any specific tool.
+
+Cases:
+{failures}
+
+Return only the numbered guidelines, with no other text.

@@ -1,0 +1,11 @@
+You are rewriting the description of a software tool so that an assistant picks it when, and only when, it fits a request.
+
+Follow these guidelines:
+{guidelines}
+
+Write a new description of at most 80 words. Use only facts in the documentation. Do not invent capabilities.
+
+Tool documentation:
+{tool_document}
+
+Return only the new description, with no other text.
