@@ -81,7 +81,7 @@ Every Claude Code session follows this, every time.
 
 ## 1. What we are building
 
-A retrieve-then-select harness. For each query, a retriever returns the top-10 tools from the ToolRet catalog (43,215 tools), an LLM selector reads the 10 candidates as name-plus-description cards and returns one tool name, and the harness scores and logs the result. No tool is executed. There is no agent framework and no multi-step loop.
+A retrieve-then-select harness. For each query, a retriever returns the top-10 tools from the ToolRet catalog (44,453 tools), an LLM selector reads the 10 candidates as name-plus-description cards and returns one tool name, and the harness scores and logs the result. No tool is executed. There is no agent framework and no multi-step loop.
 
 The experimental manipulation: every tool has two independently controlled texts.
 
@@ -101,9 +101,9 @@ Three research questions (from FP2):
 ## 2. Standing context (copy into CLAUDE.md)
 
 ### Data
-- **Catalog and queries**: ToolRet (Shi et al., ACL Findings 2025). 43,215 tools; 7,615 queries; categories Web, Code, Customized. Raw tool documents are view `d0`.
-- **Expanded profiles**: Tool-REX (Lu et al., ICLR 2026; repo `github.com/EIT-NLP/Tool-DE`). Four LLM-generated fields per tool: function description, tags, when-to-use, limitations.
-- **Equivalence labels**: ToolEQ (Zhu et al., 2026, arXiv 2609.08327). Functionally equivalent tools per query. Gold set G(q) = labeled tool ∪ ToolEQ equivalents.
+- **Catalog and queries**: ToolRet (Shi et al., ACL Findings 2025), Hugging Face datasets `mangopy/ToolRet-Tools` and `mangopy/ToolRet-Queries`. The released data has 44,453 tools and 7,961 queries (7,960 used: one has empty text); the paper reports 43,215 and 7,615. Categories Web, Code, Customized. Raw tool documents (JSON) are view `d0`. Sources, revisions, and hashes: `docs/data_audit.md` §1.
+- **Expanded profiles**: Tool-REX (Lu et al., ICLR 2026; repo `github.com/EIT-NLP/Tool-DE`; data `Lux1997/Tool-REX-Tools`). Four LLM-generated fields per tool, in a `tool_profile` object added to each ToolRet document: `function`, `tags`, `when_to_use`, `limitation`.
+- **Equivalence labels**: ToolEQ (Zhu et al., 2026, arXiv 2609.08327). Functionally equivalent tools per query. Gold set G(q) = labeled tool ∪ ToolEQ equivalents. *ToolEQ is not publicly released (audit Q4). Until it is, G(q) is the labeled tool alone and `tooleq.parquet` is empty.*
 
 ### Models
 - **Selectors**: Qwen/Qwen3-1.7B, Qwen/Qwen3-4B, Qwen/Qwen3-8B, thinking mode disabled, served through an OpenAI-compatible endpoint on the backend chosen in DEC-1 (vLLM on a GPU, or a hosted endpoint). Local quantized serving is for development and the FP3 pilot only (Rule 6). One API reference model (see decision DEC-2), run on a fixed 200-query subset of test.
@@ -195,7 +195,7 @@ one-description-two-readers/
 │   ├── config.py               # loader + override whitelist (Rule 1)
 │   ├── manifest.py             # hashing, oracle manifest, freeze check (Rules 2, 4)
 │   ├── data.py                 # loaders, splits, gold sets
-│   ├── views.py                # static views, generation, padding, validation
+│   ├── views/                  # static views, generation, padding, validation (package)
 │   ├── retrieval.py            # BM25, dense, cache, metrics
 │   ├── pools.py                # retrieved + oracle pools, validation, freeze
 │   ├── selection.py            # client, cards, parser, runner, record writer
@@ -307,10 +307,10 @@ Acceptance
 ### Phase 3 — Description views
 
 Phase 3a: deterministic views (`d0`, `d0_func`, `d0_tags`, `d0_whenlim`, `dfull`, `d0_pad`)
-- Concatenation templates live in the `views` section of `configs/base.yaml` (e.g. `"{d0}\nFunction: {function_desc}"`), matching Tool-REX's format per DEC-7.
+- How each view is built lives in the `views` section of `configs/base.yaml`. Per DEC-7, a view is the `d0` JSON document plus a `tool_profile` object holding that view's Tool-REX fields, serialized like Tool-REX's released documents (`json.dumps(..., ensure_ascii=False)`), so `dfull` is Tool-REX's released document byte for byte.
 - `d0_pad` per DEC-8, padded to each tool's own `dfull` length.
 - Output `data/views/{view_id}.parquet`: `tool_id`, `name`, `text`, `n_words`.
-- Validation in `views.py`: identical tool ID/name sets across views (Rule 8), no empty texts, per-view length stats written to the view-stats section of `docs/data_audit.md`.
+- Validation in `src/odtr/views/`: identical tool ID/name sets across views (Rule 8), no empty texts, per-view length stats written to the view-stats section of `docs/data_audit.md`.
 
 Phase 3b: generated views (`d0_queries`, `dcon`, then `d_errfb`)
 - Requires DEC-1 and DEC-5. Pin the generator revision in `configs/models.yaml`. Generation runs on the DEC-1 backend through the OpenAI-compatible client, batched, resumable (skip tool IDs already written), logging prompt, raw output, and generator revision.

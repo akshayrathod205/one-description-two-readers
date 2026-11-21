@@ -1,0 +1,12 @@
+You are helping to document a software tool. Below is the tool's documentation, including its name, its description, and its parameters.
+
+Write {n} different requests that a user might send to an assistant, where answering the request would require calling this tool. Each request must:
+- describe a concrete situation in the user's own words;
+- include specific, realistic values for the tool's required parameters;
+- be different from the other requests in situation and wording;
+- not mention the tool's name.
+
+Tool documentation:
+{tool_document}
+
+Return only a JSON array of {n} strings, with no other text.

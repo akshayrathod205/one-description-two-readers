@@ -29,12 +29,14 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Status: proposed
 - Owner: WS-B
 - Decision: Qwen3-Embedding-0.6B, for both the oracle pools and the split-condition pools.
-- Why: `PLAN.md` §5: Tool-Embed was trained on expanded documents, so the general embedder is the neutral choice. It also runs on an M-series Mac.
+- Why: `PLAN.md` §5: Tool-Embed was trained on expanded documents, so the general embedder is the neutral choice. It also runs on an M-series Mac. Tool-REX reports Qwen3-Embedding-0.6B on both the original and the expanded documents (Table 2), so it is checked in both parts of the replication gate. Tool-Embed-0.6B is not reported on the original documents at all (`docs/replication.md` §2).
+- Config: `retrieval.oracle_retriever: qwen3-emb` in `configs/base.yaml`; pinned at `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` in `configs/models.yaml`.
 - Date:
 
 ## DEC-4: Query instructions for the dense embedders
 - Status: open (after FP3; belongs to the replication gate)
 - Owner: WS-B
+- FP3 pilot setting (not the decision): queries get the Qwen3 model-card instruction `"Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"`; documents get none; max sequence length 8192. This matches the `prompts.query` stored with the model and Tool-REX's Qwen3 code path with `is_inst=False` (`docs/replication.md` §3). The pilot pools are rechecked once DEC-4 is decided (M4).
 - Decision:
 - Why:
 - Date:
@@ -54,18 +56,36 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Date:
 
 ## DEC-7: Definition of dfull
-- Status: open (WS-A decides by 2026-11-18)
-- Owner: WS-A
-- Decision: Use Tool-REX's released expanded document if it exists; otherwise, our concatenation of `d0` and the four fields with Tool-REX's template.
-- Why:
-- Date:
-
-## DEC-8: Length-matched padding scheme
-- Status: open (WS-A decides by 2026-11-19)
+- Status: proposed (WS-A's decision; waiting for the team's thumbs-up)
 - Owner: WS-A
 - Decision:
+  - **`dfull` is Tool-REX's released document** (`Lux1997/Tool-REX-Tools` @ `89a6d1eb`, which is the dataset Tool-DE's code loads as `Lux1997/Tool-DE-Tools`). That document is the ToolRet JSON document with a `tool_profile` object added. It is indexed and shown as the JSON string itself: Tool-DE embeds the `documentation` string directly, with no template.
+  - **Serialization:** every view is `json.dumps(doc, ensure_ascii=False)`, the same serialization Tool-REX uses.
+    - `d0` is the ToolRet document serialized this way. It differs from ToolRet's stored string only for the 950 tools that contain non-ASCII text, which ToolRet stored with `\uXXXX` escapes.
+    - Rebuilding `d0` plus the full `tool_profile` reproduces the released document byte for byte for all 44,441 tools with a usable profile.
+  - **Single-field views** (`d0_func`, `d0_tags`, `d0_whenlim`): the `d0` document plus a `tool_profile` that holds only that view's fields, in Tool-REX's key order (`function`, `tags`, `when_to_use`, `limitation`).
+  - **Values are used exactly as released**, not the cleaned S-1 columns. The cleaning differs for 8 tools: 6 have an empty `limitation`, one has `tags` as a string, and one has a leading space. Built this way, `dfull` equals the released document for all 44,441 tools (checked on the full catalog, 2026-11-18).
+  - **Tools without a usable profile:** 12 tools (11 malformed Tool-REX documents and one empty profile) use `d0` in every Tool-REX-derived view. A tool that lacks a field (for example `limitation`) gets `d0` plus whatever fields it has.
 - Why:
-- Date:
+  - Using the released document is what the replication gate (E-B1 Part 2) compares against.
+  - One serialization for every view means views differ only in content, never in escaping. This keeps Rule 1's "only the view changes" literal.
+- Date: 2026-11-18
+
+## DEC-8: Length-matched padding scheme
+- Status: proposed (WS-A's decision; waiting for the team's thumbs-up)
+- Owner: WS-A
+- Decision:
+  - **Length unit:** whitespace-separated words of the view text, the same count as `ViewRow.n_words`. No tokenizer is involved, so the padding is the same for every selector.
+  - **Target:** each tool's own `dfull` length. `d0_pad` has exactly as many words as `dfull` for all 44,453 tools.
+  - **Placement:** one key, `"padding"`, added at the end of the `d0` JSON document, in the same position `tool_profile` takes in `dfull`.
+  - **Filler:** the fixed sentence "This sentence is filler and carries no information.", repeated and cut to the needed word count. It is the same text for every tool, contains nothing about any tool, and is fully deterministic.
+  - **Tools whose `dfull` is no longer than `d0`:** the 12 without a usable profile keep `d0` unchanged.
+  - The configuration lives in `configs/base.yaml` under `views.padding`.
+- Why:
+  - `dfull` vs `d0_pad` on the oracle pool separates the effect of the profile's content from the effect of its length (`PLAN.md` Phase 8).
+  - Words are the unit the view files already record, and they don't depend on any one model's tokenizer.
+  - An obviously empty sentence avoids adding anything a selector could read as tool information.
+- Date: 2026-11-18
 
 ## DEC-9: Output parse rule
 - Status: proposed

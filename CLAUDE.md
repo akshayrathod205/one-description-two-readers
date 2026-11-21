@@ -22,3 +22,5 @@ Project: **One Description, Two Readers** (CS 6983, Group VII). A retrieve-then-
 
 ## Checks
 - `make test` and `make lint` must pass before you hand work back. Run `make format` to fix formatting.
+- Without `make` (Windows PowerShell): `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run python tests/fixtures/pipeline.py`.
+- Known: on Windows checkouts with `core.autocrlf=true`, `tests/test_contracts.py::test_fixture_manifests_verify` fails (line endings change the fixture hashes). Report any other failure.

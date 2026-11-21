@@ -17,6 +17,13 @@ dependencies = [
 [project.scripts]
 odtr = "odtr.cli:app"
 
+[project.optional-dependencies]
+retrieval = [
+    "faiss-cpu>=1.16.0",
+    "pyserini>=2.4.0",
+    "sentence-transformers>=6.3.0",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8",

@@ -6,7 +6,7 @@ Read with `PLAN.md` (spec) and `TEAM.md` (coordination).
 
 You produce everything the rest of the pipeline reads about tools and queries: the normalized datasets, the splits and gold sets, and all nine description views. You also run the prompt-only oracle block of the main experiment.
 
-**Files you own**: `docs/status/WS-A.md`, `src/odtr/data.py`, `src/odtr/views.py`, `prompts/gen_*.txt`, the `views` section of `configs/base.yaml` (editable until the freeze, with integration-owner review), `docs/data_audit.md`, and tests for these modules.
+**Files you own**: `docs/status/WS-A.md`, `src/odtr/data.py`, `src/odtr/views/` (a package: `static.py`, `generation.py`, and `views.py` for the CLI), `prompts/gen_*.txt`, the `views` section of `configs/base.yaml` (editable until the freeze, with integration-owner review), `docs/data_audit.md`, and tests for these modules.
 
 **Seams you produce**: S-1 (processed data), S-2 (splits), S-3 (views).
 **Seams you consume**: WS-C's serving setup (for generation), WS-C's dev logs (for `d_errfb`), WS-B's pools and WS-C's runner (for E-A2).
@@ -25,7 +25,7 @@ FP3 is due Monday, November 23, and we aim to submit on Sunday, November 22. Unt
 | Wed 18 | Splits and gold sets, plus the `pilot` split (10 dev queries per category, seeded) → **HO-2 (FP3 scope)** | Split tests pass on real data |
 | Thu 19 | The six static views (`d0`, `d0_func`, `d0_tags`, `d0_whenlim`, `dfull`, `d0_pad`) for the whole catalog, validated. Decide DEC-8 and record it → **HO-3 (FP3 scope)** | View files exist; view stats are in `docs/data_audit.md` |
 | Thu 19 | Generation prompts for `d0_queries` (5 queries, Re-Invoke style) and `dcon`. Generation code with the Rule 3 test | Tests pass against a mocked client |
-| Thu–Fri | Rule 8 pilot exception in `views.py`: generated views may cover a subset of tools, and validation reports which ones | Test for the exception |
+| Thu–Fri | Rule 8 pilot exception in `src/odtr/views/`: generated views may cover a subset of tools, and validation reports which ones | Test for the exception |
 | Fri 20 | Generate `d0_queries` and `dcon` for every tool on WS-B's pilot tool list, on WS-C's Ollama endpoint. Commit the files to `results/pilot/data/views/` → **HO-7 (FP3 scope)** | Generated views validate; 30 samples per view are in `docs/data_audit.md` |
 | Sat 21 | Write the report section "Tasks and data": ToolRet, the filtering, the splits, how the views are built | Draft is in the shared report |
 
