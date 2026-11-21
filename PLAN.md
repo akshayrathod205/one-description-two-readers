@@ -6,7 +6,7 @@ Technical spec for the experiment harness described in FP2. Written to be read b
 
 ## 0. How to use this file (instructions to Claude Code)
 
-**FP3 comes first.** FP3 is due Monday, November 23, 2026; the team aims to submit on Sunday, November 22. Until it is submitted, every session works from the **FP3 sprint** section at the top of its workstream file; Phase 9 defines the pilot, and `TEAM.md` §3 lists the sprint handoffs. Nothing in this file is dropped: work the sprint defers resumes after FP3.
+**FP3 comes first.** The team aims to finish FP3 by Monday, November 23, 2026, when the professor expects a progress report on everything completed. The official deadline is now November 30: anything still waiting on compute by November 23 is named in the report and finished by November 30. Until it is submitted, every session works from the **FP3 sprint** section at the top of its workstream file; Phase 9 defines the pilot, and `TEAM.md` §3 lists the sprint handoffs. Nothing in this file is dropped: work the sprint defers resumes after FP3.
 
 This is the technical spec. It is built by four people working in parallel, so it is not executed top to bottom. `TEAM.md` says who builds what and when. The repo is bootstrapped first by the integration owner alone (`workstreams/WS-0_bootstrap.md`); after that, each member works from their own workstream file in `workstreams/`. Every Claude Code session reads three files: this one, `TEAM.md`, and one workstream file.
 

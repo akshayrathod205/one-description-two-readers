@@ -107,7 +107,9 @@ def write_manifest(directory: Path) -> str:
         raise ManifestError(f"{directory} has no files to hash")
     digest = combined_digest(files)
     payload = {"algorithm": "sha256", "created_at": _now(), "digest": digest, "files": files}
-    target.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    target.write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
     return digest
 
 
@@ -167,7 +169,7 @@ def write_freeze(repo_root: Path, views_dir: Path, frozen_path: Path) -> str:
     digest = combined_digest(hashes)
     payload = {"algorithm": "sha256", "created_at": _now(), "digest": digest, "files": hashes}
     Path(frozen_path).write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
     )
     return digest
 

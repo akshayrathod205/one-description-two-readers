@@ -23,8 +23,9 @@ from odtr.config import SPLIT_INDEX_VIEWS, SPLIT_PROMPT_VIEWS, ViewId, make_cond
 
 NonEmpty = Annotated[str, Field(min_length=1)]
 Category = Literal["web", "code", "customized"]
-Split = Literal["dev", "test", "api_subset"]
-PoolSplit = Literal["dev", "test"]  # api_subset runs read the test pools, filtered
+Split = Literal["dev", "test", "api_subset", "pilot"]
+# api_subset runs read the test pools, filtered; pilot runs (FP3) read the dev pools, filtered.
+PoolSplit = Literal["dev", "test"]
 PoolType = Literal["retrieved", "oracle"]
 
 
@@ -82,7 +83,7 @@ class ToolEqRow(_Row):
 
 
 # --- S-2: splits and gold sets (producer WS-A) ---------------------------------------------
-# data/splits/{dev,test,api_subset}.jsonl + data/splits/MANIFEST.json
+# data/splits/{dev,test,api_subset,pilot}.jsonl + data/splits/MANIFEST.json
 
 
 class SplitRow(_Row):
@@ -260,6 +261,9 @@ class RunRecord(_Row):
     prompt_tokens: int | None = Field(default=None, ge=0)  # null only when the call raised
     completion_tokens: int | None = Field(default=None, ge=0)
     latency_s: float | None = Field(default=None, ge=0)
+    # The backend's stop reason ("stop", "length", ...); "length" means the output hit
+    # max_tokens. Null when the call raised or the backend gave none.
+    finish_reason: str | None = None
 
     error: ErrorInfo | None = None
 
@@ -277,6 +281,8 @@ class RunRecord(_Row):
         if self.error is not None:
             if self.parsed_name or self.parsed_tool_id or self.parse_failure or self.correct:
                 raise ValueError("an error record has no parse result and is scored incorrect")
+            if self.finish_reason is not None:
+                raise ValueError("an error record has no finish_reason")
             return self
         if self.raw_output is None:
             raise ValueError("raw_output is required unless the call raised")
@@ -333,6 +339,10 @@ class RunManifest(_Row):
     backend: NonEmpty  # inference backend, version, and precision (Rule 6)
     models: dict[str, Any]  # the models.yaml entries used
     data_hashes: dict[str, str]  # data-root-relative path -> sha256 of every input read
+    # Repo-relative path -> sha256 of the system prompt and card template. base.yaml (and so
+    # config_hash) holds only their paths; resume refuses if these change.
+    prompt_hashes: dict[str, str]
+    git_dirty: bool  # tracked files had uncommitted changes when the run started
     seeds: dict[str, int]
     hardware: dict[str, str]
     n_expected: int = Field(ge=0)
@@ -476,7 +486,7 @@ def write_jsonl(path: Path, rows: Iterable[BaseModel]) -> int:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     n = 0
-    with path.open("w", encoding="utf-8") as f:
+    with path.open("w", encoding="utf-8", newline="\n") as f:
         for row in rows:
             f.write(json.dumps(_dump(row), sort_keys=True, ensure_ascii=False) + "\n")
             n += 1
@@ -487,7 +497,7 @@ def append_jsonl(path: Path, row: BaseModel) -> None:
     """Append one validated row and flush, so a killed run loses at most the current call."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(_dump(row), sort_keys=True, ensure_ascii=False) + "\n")
         f.flush()
 
@@ -500,7 +510,9 @@ def read_jsonl[M: BaseModel](path: Path, model: type[M]) -> list[M]:
 def write_json(path: Path, row: BaseModel) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(_dump(row), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(_dump(row), indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 def read_json[M: BaseModel](path: Path, model: type[M]) -> M:

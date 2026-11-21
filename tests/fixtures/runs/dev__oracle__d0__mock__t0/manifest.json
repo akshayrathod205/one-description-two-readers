@@ -1,6 +1,6 @@
 {
   "backend": "mock (no model; fixtures only)",
-  "completed_at": "2026-11-15T16:15:57.932444Z",
+  "completed_at": "2026-11-18T20:02:23.964694Z",
   "condition_id": "oracle/d0",
   "config": {
     "base": {
@@ -35,7 +35,7 @@
     }
   },
   "config_hash": "7800ee6c5dcad1ab793d0a77c5cc9b5012f2cb8ccca4ea8f003a23d4ea1674d6",
-  "created_at": "2026-11-15T16:15:57.926746Z",
+  "created_at": "2026-11-18T20:02:23.957498Z",
   "data_hashes": {
     "pools/oracle/MANIFEST.json": "f07d43895daef6138b40d959ae64c0e7aab38dd72c02f2d2bc2f168e49343765",
     "pools/oracle/dev.jsonl": "054a092e00d7db92ee852f7e27f480809d201b632df0532f2f98042a049e11c1",
@@ -43,12 +43,17 @@
     "views/d0.parquet": "59a8346f7caf35c820cc8098179d09ea5fbfdf597de45181e300faee588be39e"
   },
   "git_commit": "fixture",
+  "git_dirty": false,
   "hardware": {
     "cpu": "fixture"
   },
   "models": {},
   "n_expected": 6,
   "owner": "fixture",
+  "prompt_hashes": {
+    "prompts/card_template.txt": "e546ed09f441fd6eef4c1e1f49e2b06f0ae59ac0ed6cf260ba707237b4ae95ff",
+    "prompts/selector_system.txt": "3e064a373a2c82ac17b89485cc13d8d0e91bc612a232feeb7bc68a483f029ad6"
+  },
   "run_id": "dev__oracle__d0__mock__t0",
   "seeds": {
     "global_seed": 6983

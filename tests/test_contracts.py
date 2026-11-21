@@ -18,8 +18,10 @@ from odtr.contracts import (
     check_tree,
     read_jsonl,
     validate_pools,
+    write_json,
+    write_jsonl,
 )
-from odtr.manifest import verify_manifest
+from odtr.manifest import verify_manifest, write_manifest
 
 T0 = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
 
@@ -263,3 +265,41 @@ def test_summary_rejects_mixed_runs():
         RunSummary.from_records(
             [RunRecord(**record()), RunRecord(**record(run_id="other"))], backend="b"
         )
+
+
+def test_error_record_cannot_carry_a_finish_reason():
+    from odtr.contracts import ErrorInfo
+
+    with pytest.raises(ValueError, match="finish_reason"):
+        RunRecord(
+            **record(
+                raw_output=None,
+                parsed_name=None,
+                parsed_tool_id=None,
+                parse_failure=False,
+                correct=False,
+                prompt_tokens=None,
+                completion_tokens=None,
+                latency_s=None,
+                error=ErrorInfo(type="Timeout", message="x"),
+                finish_reason="stop",
+            )
+        )
+
+
+def test_written_files_use_lf_on_every_platform(tmp_path):
+    """Seam files and manifests are hashed, so they must be byte-identical on Windows and macOS."""
+    row = SplitRow(
+        query_id="q1",
+        split="dev",
+        category="web",
+        text="find the weather",
+        labeled_tool_id="t1",
+        gold_ids=["t1"],
+        tooleq_covered=False,
+    )
+    write_jsonl(tmp_path / "rows.jsonl", [row, row])
+    write_json(tmp_path / "row.json", row)
+    write_manifest(tmp_path)
+    for f in tmp_path.iterdir():
+        assert b"\r" not in f.read_bytes(), f.name

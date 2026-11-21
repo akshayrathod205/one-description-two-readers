@@ -20,8 +20,18 @@ from odtr.cli import app
 
 FIXTURES = Path(__file__).resolve().parent
 RUN_CONFIGS = FIXTURES / "run_configs"
-# Fixture split sizes: 3 single-tool queries per category -> 2 dev + 1 test (+1 api_subset).
-SPLIT_SIZES = ["--dev-per-category", "2", "--test-per-category", "1", "--api-per-category", "1"]
+# Fixture split sizes: 3 single-tool queries per category -> 2 dev + 1 test (+1 api_subset), and
+# 1 pilot query drawn from dev.
+SPLIT_SIZES = [
+    "--dev-per-category",
+    "2",
+    "--test-per-category",
+    "1",
+    "--api-per-category",
+    "1",
+    "--pilot-per-category",
+    "1",
+]
 
 
 def invoke(args: list[str], data_root: Path) -> str:
