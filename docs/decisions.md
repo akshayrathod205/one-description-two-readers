@@ -15,7 +15,7 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
   - On Ollama's OpenAI-compatible endpoint, `reasoning_effort: "none"` disables Qwen3 thinking. `think: false` does not.
   - On vLLM: `chat_template_kwargs: {enable_thinking: false}`.
   - `odtr selection check-endpoint` verifies it.
-- Why: FP3 is due 2026-11-23 (target: submit 2026-11-22), and the pilot (about 1,320 calls) fits on a 16 GB laptop. FP4 needs about 200k calls at full precision on one fixed server, which needs a GPU.
+- Why: the team aims to finish FP3 by 2026-11-23 (progress report that day; compute-blocked work may run until the extended deadline, 2026-11-30), and the pilot (about 1,320 calls) fits on a 16 GB laptop. FP4 needs about 200k calls at full precision on one fixed server, which needs a GPU.
 - Date: 2026-11-18
 
 ## DEC-2: API reference model

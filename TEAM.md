@@ -97,9 +97,9 @@ The owner researches the option, writes the entry in `docs/decisions.md`, and ge
 
 The FP3 sprint comes first. After FP3, the deferred parts of M1–M4 continue. Map the weeks onto the FP4 due date once the team confirms it.
 
-### FP3 sprint (November 17–22, buffer November 23) — the current priority
+### FP3 sprint (November 17–23; compute-blocked work until November 30) — the current priority
 
-FP3 is due Monday, November 23; we aim to submit on Sunday, November 22, and keep Monday as a buffer. It asks for a working harness and a small pilot (`PLAN.md` Phase 9), not the full experiment or the freeze. Until FP3 is submitted, everyone works from the **FP3 sprint** section at the top of their workstream file. M1–M6 below still describe the full study. The sprint pulls a slice of M1–M4 forward and moves the rest to after FP3; nothing is dropped.
+**The team aims to finish FP3 by Monday, November 23.** That day the professor expects a progress report on everything completed. The official deadline was extended to November 30 (announced November 21): anything still waiting on compute by November 23 is named in the report and finished by November 30. The ACCESS allocation is requested, and the professor knows. FP3 asks for a working harness and a small pilot (`PLAN.md` Phase 9), not the full experiment or the freeze. Until FP3 is submitted, everyone works from the **FP3 sprint** section at the top of their workstream file. M1–M6 below still describe the full study. The sprint pulls a slice of M1–M4 forward and moves the rest to after FP3; nothing is dropped.
 
 What FP3 needs:
 - Contracts reviewed and frozen, including the new `pilot` split (HO-0).
@@ -118,20 +118,22 @@ What waits until after FP3:
 
 **Sprint handoffs.** These use the same IDs as the register in §7, scoped down for FP3. Record them under Delivered as "HO-n (FP3 scope)"; the full version is still owed later.
 
-| Due | Handoff | From → to | FP3 scope |
-|---|---|---|---|
-| Wed 18 | HO-0 | WS-0 → all | contracts reviewed by all four, `pilot` split added, frozen |
-| Wed 18 | HO-4 | WS-C → WS-A | local Ollama endpoint and `docs/serving.md` (used for generation) |
-| Wed 18 | HO-2 | WS-A → all | processed data; `dev`, `test`, `api_subset`, and `pilot` splits |
-| Thu 19 | HO-3 | WS-A → WS-B, WS-C | the six static views, whole catalog |
-| Thu 19 | HO-5 | WS-C → all | runner working against Ollama; pilot run configs |
-| Thu 19 | pilot tool list | WS-B → WS-A | IDs of the tools in the pilot queries' pools (BM25 first, dense when ready), so generation can start |
-| Fri 20 | HO-6 + HO-8 | WS-B → WS-A, WS-C, WS-D | dev oracle pools (frozen) and dev retrieved pools for the static index views, committed to `results/pilot/`; no replication gate |
-| Fri 20 | HO-7 | WS-A → WS-C | `d0_queries` and `dcon` for the pilot tools, committed to `results/pilot/` |
-| Sat 21 | HO-9 | WS-C → WS-D | pilot records in `results/pilot/runs/` |
-| Sat 21 | HO-13 | WS-D → all | `make analyze` on the pilot records, pilot tables, `docs/pilot.md` |
+The due dates below are the original ones and have slipped; the aim is now everything by Mon 23, and compute-blocked work by November 30. Status as of Sat 21 (WS-0 keeps this column current; each owner's `docs/status/` file has the details).
 
-**Cutoff.** Anything not running by Friday night is cut from the pilot and listed in the report as "not yet implemented".
+| Due | Handoff | From → to | FP3 scope | Status (Sat 21) |
+|---|---|---|---|---|
+| Wed 18 | HO-0 | WS-0 → all | contracts reviewed by all four, `pilot` split added, frozen | In PR from `ws-c/fp3-sprint`: `pilot` split and S-6 review. Needs sign-off from WS-A, WS-B and WS-D. "Frozen" means agreed for FP3; the hash freeze is HO-14 |
+| Wed 18 | HO-4 | WS-C → WS-A | local Ollama endpoint and `docs/serving.md` (used for generation) | In the same PR. Tested live on qwen3:1.7b |
+| Wed 18 | HO-2 | WS-A → all | processed data; `dev`, `test`, `api_subset`, and `pilot` splits | Code on main. `splits/pilot.jsonl` is written once HO-0 is on main |
+| Thu 19 | HO-3 | WS-A → WS-B, WS-C | the six static views, whole catalog | On main |
+| Thu 19 | HO-5 | WS-C → all | runner working against Ollama; pilot run configs | In the HO-0/HO-4 PR |
+| Thu 19 | pilot tool list | WS-B → WS-A | IDs of the tools in the pilot queries' pools (BM25 first, dense when ready), so generation can start | v1 on main: `results/pilot/pilot_tools.json`, 424 tools from the BM25 pools. v2 adds the Qwen3 and oracle pools' tools |
+| Fri 20 | HO-6 + HO-8 | WS-B → WS-A, WS-C, WS-D | dev oracle pools (frozen) and dev retrieved pools for the static index views, committed to `results/pilot/`; no replication gate | Late. BM25 dev pools built locally; Qwen3 embeddings not run yet, and they also block the oracle (DEC-3) |
+| Fri 20 | HO-7 | WS-A → WS-C | `d0_queries` and `dcon` for the pilot tools, committed to `results/pilot/` | Late. Code ready; starts once HO-4 is on main |
+| Sat 21 | HO-9 | WS-C → WS-D | pilot records in `results/pilot/runs/` | Waiting on HO-6 + HO-8 and HO-7 |
+| Sat 21 | HO-13 | WS-D → all | `make analyze` on the pilot records, pilot tables, `docs/pilot.md` | Not started. Fallback: the bootstrap `make analyze`, which already runs on fixtures |
+
+**Mon 23.** Everything is done by then if possible. Each owner lists what is done and what is still open; anything open because of compute is named as such and finished by November 30. Nothing is cut from the pilot. (This replaces the earlier Friday cutoff.)
 
 **Who runs the pilot.** WS-C runs every pilot run on one machine, following the README. If WS-C's laptop has less than 16 GB of RAM, the member with the most RAM runs the same commands.
 

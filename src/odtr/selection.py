@@ -683,7 +683,7 @@ def write_block(
     paths = []
     for cfg in expand_block(block, selector, matrix_path):
         p = out_dir / run_config_name(cfg)
-        p.write_text(yaml.safe_dump(cfg, sort_keys=True), encoding="utf-8")
+        p.write_text(yaml.safe_dump(cfg, sort_keys=True), encoding="utf-8", newline="\n")
         paths.append(p)
     return paths
 
@@ -716,7 +716,7 @@ def run_block(
               "runs": outcomes}  # fmt: skip
     out = Path(runs_dir) / "_blocks" / f"{block}__{selector}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     return report
 
 

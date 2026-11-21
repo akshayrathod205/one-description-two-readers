@@ -129,7 +129,7 @@ GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 GEMINI_API_KEY=<your key>
 ```
 
-Then add a `gemini` entry under `api` in `configs/models.yaml`. The comment there lists the fields. Use the exact model ID, and set the request field that turns thinking off or to its minimum for that model. Run:
+The `gemini` entry under `api` in `configs/models.yaml` uses `gemini-2.5-flash` with thinking off (`reasoning_effort: none`). To try another model, change `model_id` and `snapshot` there. Run:
 
 ```bash
 uv run odtr selection check-endpoint --selector gemini
@@ -144,6 +144,7 @@ That's 60 calls. Record tokens per call from the run summaries for the FP4 cost 
 |---|---|---|---|
 | WS-C laptop (RTX 3050 4 GB, 7 GB RAM) | qwen3:1.7b Q4_K_M | 3 toy cards, ~145 tokens | 0.1–0.3 s |
 | same | qwen3:1.7b Q4_K_M | fixture pools, 10 cards | 0.3–0.7 s |
+| Gemini API (2026-11-21) | gemini-2.5-flash, thinking off | 3 toy cards, ~135 tokens | 0.4–0.9 s |
 
 Real pilot cards are longer, especially `dfull`, so expect more. Qwen3-8B hasn't been measured yet: the WS-C laptop doesn't have the memory for it.
 

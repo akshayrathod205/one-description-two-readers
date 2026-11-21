@@ -486,7 +486,7 @@ def write_jsonl(path: Path, rows: Iterable[BaseModel]) -> int:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     n = 0
-    with path.open("w", encoding="utf-8") as f:
+    with path.open("w", encoding="utf-8", newline="\n") as f:
         for row in rows:
             f.write(json.dumps(_dump(row), sort_keys=True, ensure_ascii=False) + "\n")
             n += 1
@@ -497,7 +497,7 @@ def append_jsonl(path: Path, row: BaseModel) -> None:
     """Append one validated row and flush, so a killed run loses at most the current call."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as f:
+    with path.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(_dump(row), sort_keys=True, ensure_ascii=False) + "\n")
         f.flush()
 
@@ -510,7 +510,9 @@ def read_jsonl[M: BaseModel](path: Path, model: type[M]) -> list[M]:
 def write_json(path: Path, row: BaseModel) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(_dump(row), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(_dump(row), indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 def read_json[M: BaseModel](path: Path, model: type[M]) -> M:

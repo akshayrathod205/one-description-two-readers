@@ -377,7 +377,16 @@ def test_cli_build_real_data_writes_static_views_only(tmp_path: Path) -> None:
     root = tmp_path / "root"
     make_raw(root, n_tools=4, n_single=8)
     env = {"ODTR_DATA_ROOT": str(root)}
-    split_args = ["--dev-per-category", "3", "--test-per-category", "4", "--api-total", "3"]
+    split_args = [
+        "--dev-per-category",
+        "3",
+        "--test-per-category",
+        "4",
+        "--api-total",
+        "3",
+        "--pilot-per-category",
+        "1",
+    ]
     assert CliRunner().invoke(app, ["data", "build", *split_args], env=env).exit_code == 0
     result = CliRunner().invoke(app, ["views", "build"], env=env)
     assert result.exit_code == 0, result.output

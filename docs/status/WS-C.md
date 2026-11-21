@@ -1,5 +1,5 @@
 # Status — WS-C (Selection and serving)
-Last updated: 2026-11-18 by Akshay (Claude Code session)
+Last updated: 2026-11-21 by Akshay (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -17,17 +17,17 @@ Branch `ws-c/fp3-sprint`:
   - Commands: `run`, `expand`, `run-block`, `check-endpoint`.
   - `mock` stays for the fixture pipeline.
 - **HO-5 (FP3 scope):** `configs/matrix.yaml` has the `pilot` block (22 runs per selector) and `pilot_api` (the Gemini check, 2 runs).
-- **Tests:** `tests/test_selection.py`, 39 tests. The client is tested through an in-process mock endpoint; there are no network calls in CI.
+- **Tests:** `tests/test_selection.py`, 43 tests. The client is tested through an in-process mock endpoint; there are no network calls in CI.
 - **Live check on Ollama qwen3:1.7b:**
   - `check-endpoint` passes: no thinking, 3 completion tokens, 0.1–0.3 s per call.
   - 6 fixture conditions through the real client: complete, no parse failures, all records valid.
 
 ## Blocked
 - Pilot runs wait on:
-  - HO-2 and HO-3 (WS-A): the `pilot` split file `splits/pilot.jsonl` and the static views;
-  - HO-6 + HO-8 (WS-B): the pools;
+  - HO-2 and HO-3 (WS-A): the code is on main (merged 2026-11-20), but `docs/status/WS-A.md` doesn't list them as Delivered yet. `data build` writes `splits/pilot.jsonl` once this branch's `pilot` split is on main;
+  - HO-6 + HO-8 (WS-B): the dev pools. BM25 on real data and `results/pilot/pilot_tools.json` v1 are on main; the dense pools and the oracle aren't;
   - HO-7 (WS-A): `d0_queries` and `dcon` for the pilot tools. Until then, those 6 conditions fail cleanly at the Rule 8 check and the other 16 run.
-- The Gemini check waits on the key and the model ID (the `api.gemini` entry in `models.yaml`).
+- The Gemini check waits on the key in each runner's `.env`. The `api.gemini` entry is added: `gemini-2.5-flash`, thinking off, for now (DEC-2 picks the model for FP4).
 
 ## Done (internal, not handoffs)
 - DEC-1 decided:
@@ -38,8 +38,10 @@ Branch `ws-c/fp3-sprint`:
 
 ## Notes for next session
 - **Who runs the pilot:** this laptop has 7 GB of RAM and a 4 GB GPU. That's enough for qwen3:1.7b, but not for qwen3:8b. The 8B runs (and probably all pilot runs) go to a 16 GB machine, probably Ganesh's Mac. They need Ollama 0.19.0, or the `backend_version` pin gets updated.
-- **Confirm with WS-B:** the retriever names `bm25` and `qwen3-embedding-0.6b` in `configs/matrix.yaml` must match their directory names under `pools/retrieved/`.
-- **Confirm with WS-A:** the split file is `splits/pilot.jsonl` and its rows have `split: pilot`.
+- **Merged `origin/main` into this branch (2026-11-21).** Follow-up fixes:
+  - `configs/matrix.yaml`: the dense retriever is `qwen3-emb`, WS-B's key in `configs/base.yaml` and its pool directory name. It was `qwen3-embedding-0.6b`, the embedder's name.
+  - Adding `pilot` to `Split` switches on WS-A's pilot split in `data build`, with 10 queries per category by default. The fixtures have 2–3 dev queries per category, so `tests/fixtures/pipeline.py` and `tests/test_views.py` (WS-A's, one argument) now pass `--pilot-per-category 1`. Tell WS-A in the PR.
+- Checked against main: WS-A's `pilot.jsonl` rows have `split: pilot`, and the pool paths and the views directory match what the runner reads.
 - The `pilot` split was added to `Split` (contracts.py) and `RunConfig.split` (config.py) on this branch. It is part of the HO-0 freeze, which needs all four members' sign-off.
 - S-6 review done from the WS-C side (2026-11-18). WS-D hadn't started, so WS-D follows this schema. Changes in `contracts.py`, part of the HO-0 sign-off:
   - `RunRecord.finish_reason` (optional): `"length"` means the output hit `max_tokens`. An error record must have none.

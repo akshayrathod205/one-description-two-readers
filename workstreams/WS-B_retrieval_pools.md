@@ -15,7 +15,7 @@ You build the retrieval stage, prove it reproduces published numbers, and produc
 
 ## FP3 sprint — do this first
 
-FP3 is due Monday, November 23, and we aim to submit on Sunday, November 22. Until it is submitted, this section takes priority over the milestone tasks below, which resume after FP3. Pilot spec: `PLAN.md` Phase 9. Handoff dates: `TEAM.md` §3.
+The team aims to finish FP3 by Monday, November 23, when the professor expects a progress report on everything completed. The official deadline is now November 30: anything still waiting on compute by November 23 is named in the report and finished by November 30. Until it is submitted, this section takes priority over the milestone tasks below, which resume after FP3. Pilot spec: `PLAN.md` Phase 9. Handoff dates: `TEAM.md` §3.
 
 | Day | Task | Done when |
 |---|---|---|
