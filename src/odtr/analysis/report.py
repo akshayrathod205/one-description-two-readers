@@ -1,30 +1,45 @@
 """Tables, the run registry, and the FP3 pilot outputs (S-7; PLAN.md Phases 8 and 9).
 Owner: WS-D.
 
-Status:
-- Working (used by `make analyze` and the fixture pipeline): `build_registry` and the
-  `analyze` command, which write `run_registry.csv` (all runs) and `scores.csv` (complete
-  runs only).
-- Skeleton (raise NotImplementedError), for the FP3 pilot (PLAN.md Phase 9): the per-block
-  pilot tables, the 20-record metric-check sheet, and the FP4 time and cost estimate.
-  `tests/test_report.py` pins down their behaviour. Once they work, `analyze` calls
-  `write_pilot_outputs` (see the TODO there), so that
-  `make analyze RUNS=results/pilot/runs OUT=results/pilot` writes everything.
-- Later (after FP3): the H1-H3 tables, fixed/broken, decomposition, and trend tables, built
-  on `odtr.analysis.stats`.
+`make analyze RUNS=<dir> OUT=<dir>` (the `analyze` command) writes, from the logs alone:
+- `run_registry.csv` (every run) and `scores.csv` (complete runs only);
+- the FP3 pilot outputs (PLAN.md Phase 9, `write_pilot_outputs`): `pilot_scores.csv`, one
+  markdown table per block, and the 20-record metric-check sheet a person fills in.
+The FP4 time and cost estimate (`estimate_hours`, `estimate_cost_usd`) takes the pilot's
+numbers and today's prices as arguments.
+
+Later (after FP3): the H1-H3 tables, fixed/broken, decomposition, and trend tables, built on
+`odtr.analysis.stats`.
 """
 
 from __future__ import annotations
 
+import csv
+import random
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
 
-from odtr.analysis.scoring import load_complete_runs, load_runs, score_run
-from odtr.config import REPO_ROOT
-from odtr.contracts import RegistryRow, ResultRow, RunManifest, RunRecord, write_csv
+from odtr.analysis.scoring import (
+    BLOCKS,
+    block_of,
+    load_complete_runs,
+    load_runs,
+    pilot_scores,
+    score_run,
+)
+from odtr.config import REPO_ROOT, ConfigError, data_path, load_base
+from odtr.contracts import (
+    RegistryRow,
+    ResultRow,
+    RunManifest,
+    RunRecord,
+    ViewRow,
+    read_parquet,
+    write_csv,
+)
 
 app = typer.Typer(help="Tables, figures, and the run registry (S-7).", no_args_is_help=True)
 
@@ -42,8 +57,29 @@ PILOT_COLUMNS = (
     "mean_latency_s",
     "wall_clock_s",
 )
+# Pilot columns that hold counts, shown as integers ("30", not "30.000").
+COUNT_COLUMNS = ("n_records", "n_errors", "n_parse_failures")
+ACCURACY_METRICS = ("acc_orc", "acc_ret")
+
 # Number of records a person checks by hand (FP3 item 5: "at least 20").
 METRIC_CHECK_SIZE = 20
+# The metric-check sheet. The person reads the gold tools and the raw output, fills in
+# human_correct and notes, and only then looks at the code's columns after them.
+SHEET_COLUMNS = (
+    "run_id",
+    "condition_id",
+    "selector",
+    "query_id",
+    "gold_ids",
+    "gold_names",
+    "raw_output",
+    "human_correct",
+    "notes",
+    "parsed_name",
+    "parsed_tool_id",
+    "parse_failure",
+    "correct",
+)
 
 # --- Run registry and scores (working) --------------------------------------------------------
 
@@ -78,14 +114,15 @@ def analyze(
     ]
     write_csv(out / "run_registry.csv", registry, RegistryRow)
     write_csv(out / "scores.csv", scores, ResultRow)
-    # TODO (FP3): once the skeleton below is implemented, also call
-    #   write_pilot_outputs(runs, out, seed=load_base()["global_seed"])
-    # It is not called yet, so the fixture pipeline keeps passing.
+    pilot = write_pilot_outputs(
+        runs, out, seed=load_base()["global_seed"], tool_names=d0_tool_names()
+    )
     complete = sum(r.status == "complete" for r in registry)
     typer.echo(f"registry: {len(registry)} runs ({complete} complete); scores: {len(scores)} rows")
+    typer.echo(f"pilot outputs: {', '.join(p.name for p in pilot)}")
 
 
-# --- Pilot tables (skeleton) ------------------------------------------------------------------
+# --- Pilot tables -----------------------------------------------------------------------------
 
 
 def pilot_table(rows: Sequence[ResultRow], block: str) -> list[dict[str, Any]]:
@@ -97,7 +134,19 @@ def pilot_table(rows: Sequence[ResultRow], block: str) -> list[dict[str, Any]]:
     - A metric missing for a run (e.g. recall_at_10 on the oracle pool) is None.
     - Sort by selector, then condition_id.
     """
-    raise NotImplementedError("TODO: group rows by (selector, condition_id), pivot metrics")
+    table: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in rows:
+        if row.selector is None or row.condition_id is None:
+            continue
+        if block_of(row.condition_id) != block:
+            continue
+        column = "accuracy" if row.metric in ACCURACY_METRICS else row.metric
+        if column not in PILOT_COLUMNS:
+            continue  # e.g. mean_completion_tokens: in pilot_scores.csv, not in the table
+        line = table.setdefault((row.selector, row.condition_id), dict.fromkeys(PILOT_COLUMNS))
+        line["selector"], line["condition_id"] = row.selector, row.condition_id
+        line[column] = int(row.value) if column in COUNT_COLUMNS else row.value
+    return [table[key] for key in sorted(table)]
 
 
 def markdown_table(rows: Sequence[dict[str, Any]], columns: Sequence[str]) -> str:
@@ -106,10 +155,21 @@ def markdown_table(rows: Sequence[dict[str, Any]], columns: Sequence[str]) -> st
     Header "| a | b |", then "|---|---|", then one line per row. Floats are written with 3
     decimals, None as "-", anything else with str(). The text ends with a newline.
     """
-    raise NotImplementedError("TODO: join header, separator, and formatted rows")
+    lines = ["| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
+    for row in rows:
+        lines.append("| " + " | ".join(_cell(row.get(c)) for c in columns) + " |")
+    return "\n".join(lines) + "\n"
 
 
-# --- Metric check: records a person checks by hand (skeleton) ---------------------------------
+def _cell(value: Any) -> str:
+    if value is None:
+        return "-"
+    if isinstance(value, float):
+        return f"{value:.3f}"
+    return str(value)
+
+
+# --- Metric check: records a person checks by hand --------------------------------------------
 
 
 def metric_check_sample(
@@ -120,7 +180,25 @@ def metric_check_sample(
     Sort all records by (run_id, query_id) before sampling, so the sample does not depend on
     file order; then draw without replacement. Raise ValueError if there are fewer than `n`.
     """
-    raise NotImplementedError("TODO: sort all records, then rng.sample(records, n)")
+    records = sorted((r for _, run in runs for r in run), key=lambda r: (r.run_id, r.query_id))
+    if len(records) < n:
+        raise ValueError(f"the metric check needs {n} records; the runs have {len(records)}")
+    return random.Random(seed).sample(records, n)
+
+
+def d0_tool_names() -> dict[str, str] | None:
+    """tool_id -> name from the `d0` view (S-3), so the sheet can show the gold tools' names.
+
+    Return None when `ODTR_DATA_ROOT` is not set or the view is not built: the names only help
+    the person filling in the sheet, and `analyze` must still run on logs alone.
+    """
+    try:
+        path = data_path("views") / "d0.parquet"
+    except ConfigError:  # ODTR_DATA_ROOT is not set
+        return None
+    if not path.exists():
+        return None
+    return {view.tool_id: view.name for view in read_parquet(path, ViewRow)}
 
 
 def write_metric_check_sheet(
@@ -128,39 +206,83 @@ def write_metric_check_sheet(
 ) -> int:
     """Write the sampled records as a CSV sheet that a person fills in. Return the row count.
 
-    Filled in by the code: run_id, condition_id, selector, query_id, raw_output,
-    parsed_name, parsed_tool_id, gold_ids, gold_names (from `tool_names`, the `d0` view's
-    tool_id -> name, if given), parse_failure, and correct ("True" or "False").
+    Filled in by the code (columns in SHEET_COLUMNS order): run_id, condition_id, selector,
+    query_id, gold_ids, gold_names (from `tool_names`, the `d0` view's tool_id -> name, if
+    given), raw_output (empty when the call raised), parsed_name, parsed_tool_id,
+    parse_failure, and correct ("True" or "False").
     Left empty for the person: human_correct ("yes" or "no", judged from raw_output alone:
     did the model name a gold tool?) and notes.
 
     Raise FileExistsError if the file exists: it may already hold a person's answers.
     """
-    raise NotImplementedError("TODO: csv.DictWriter with the columns above; never overwrite")
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    names = tool_names or {}
+    # Mode "x" refuses to open an existing file, so a filled-in sheet is never overwritten.
+    with path.open("x", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=SHEET_COLUMNS)
+        writer.writeheader()
+        for r in records:
+            writer.writerow(
+                {
+                    "run_id": r.run_id,
+                    "condition_id": r.condition_id,
+                    "selector": r.selector,
+                    "query_id": r.query_id,
+                    "gold_ids": "; ".join(r.gold_ids),
+                    "gold_names": "; ".join(names[g] for g in r.gold_ids if g in names),
+                    "raw_output": r.raw_output,  # None (call raised) is written as ""
+                    "human_correct": "",
+                    "notes": "",
+                    "parsed_name": r.parsed_name,
+                    "parsed_tool_id": r.parsed_tool_id,
+                    "parse_failure": r.parse_failure,
+                    "correct": r.correct,
+                }
+            )
+    return len(records)
 
 
 def metric_check_agreement(path: Path) -> tuple[int, int]:
     """Read a filled-in sheet and return (agreements, rows checked).
 
     A row agrees when human_correct is "yes" and correct is "True", or human_correct is "no"
-    and correct is "False". Rows with an empty human_correct are not counted. Report agreement as agreements / rows checked, and
-    list the disagreeing rows in `docs/pilot.md`.
+    and correct is "False". Rows with an empty human_correct are not counted. Report
+    agreement as agreements / rows checked, and list the disagreeing rows in `docs/pilot.md`.
+
+    Case is ignored, because a spreadsheet may save "True" as "TRUE". Any answer other than
+    yes or no raises ValueError.
     """
-    raise NotImplementedError("TODO: compare human_correct with correct, row by row")
+    # utf-8-sig also reads a sheet saved by a spreadsheet that adds a byte-order mark.
+    with Path(path).open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    agreements = checked = 0
+    for row in rows:
+        answer = row["human_correct"].strip().lower()
+        if not answer:
+            continue  # not checked yet
+        if answer not in ("yes", "no"):
+            raise ValueError(f"human_correct must be yes or no, not {row['human_correct']!r}")
+        checked += 1
+        code_says_correct = row["correct"].strip().lower() == "true"
+        agreements += (answer == "yes") == code_says_correct
+    return agreements, checked
 
 
-# --- FP4 estimate (skeleton) ------------------------------------------------------------------
+# --- FP4 estimate -----------------------------------------------------------------------------
 
 
-def estimate_hours(n_calls: int, mean_latency_s: float, concurrency: int = 1) -> float:
+def estimate_hours(n_calls: int, seconds_per_call: float) -> float:
     """Wall-clock hours for `n_calls` selector calls:
 
-        hours = n_calls * mean_latency_s / concurrency / 3600
+        hours = n_calls * seconds_per_call / 3600
 
-    Assumes the backend really serves `concurrency` calls in parallel at the pilot's
-    latency. Say so in the report.
+    `seconds_per_call` is the pilot's wall-clock time per call (`wall_clock_s / n_records`
+    in the pilot table), measured at the concurrency the full runs will use. Do not use mean
+    `latency_s` instead: the runner times each call while others are in flight, so on a
+    backend that queues requests the latency includes waiting time.
     """
-    raise NotImplementedError("TODO: the formula above")
+    return n_calls * seconds_per_call / 3600
 
 
 def estimate_cost_usd(
@@ -178,21 +300,44 @@ def estimate_cost_usd(
     Prices are arguments, never constants in code (Rule 9): take them from the provider's
     price page on the day, and cite the page and date in the report.
     """
-    raise NotImplementedError("TODO: the formula above")
+    input_usd = mean_prompt_tokens * usd_per_million_input / 1_000_000
+    output_usd = mean_completion_tokens * usd_per_million_output / 1_000_000
+    return n_calls * (input_usd + output_usd)
 
 
-# --- Everything the pilot needs, in one call (skeleton) ---------------------------------------
+# --- Everything the pilot needs, in one call --------------------------------------------------
 
 
-def write_pilot_outputs(runs_dir: Path, out_dir: Path, seed: int) -> list[Path]:
+def write_pilot_outputs(
+    runs_dir: Path, out_dir: Path, seed: int, tool_names: dict[str, str] | None = None
+) -> list[Path]:
     """What `make analyze RUNS=results/pilot/runs OUT=results/pilot` adds for FP3:
 
     - `pilot_scores.csv`: `scoring.pilot_scores` for every complete run (S-7 columns);
     - `pilot_unified.md`, `pilot_oracle.md`, `pilot_split.md`: `pilot_table` for each
       block, as `markdown_table` text to paste into `docs/pilot.md`;
-    - `metric_check.csv`: the sheet from `metric_check_sample`, written only if it does not
-      exist yet.
+    - `metric_check.csv`: the sheet from `metric_check_sample`, with gold names from
+      `tool_names` if given. Written only if it does not exist yet (it may hold a person's
+      answers) and the runs have at least METRIC_CHECK_SIZE records.
 
     Read only complete runs (`load_complete_runs`). Return the paths written.
     """
-    raise NotImplementedError("TODO: call the functions above and write their outputs")
+    runs = load_complete_runs(runs_dir)
+    rows = [row for manifest, records in runs for row in pilot_scores(manifest, records)]
+    out_dir = Path(out_dir)
+
+    scores_path = out_dir / "pilot_scores.csv"
+    write_csv(scores_path, rows, ResultRow)  # also creates out_dir
+    paths = [scores_path]
+    for block in BLOCKS:
+        table_path = out_dir / f"pilot_{block}.md"
+        text = markdown_table(pilot_table(rows, block), PILOT_COLUMNS)
+        table_path.write_text(text, encoding="utf-8", newline="\n")
+        paths.append(table_path)
+
+    sheet = out_dir / "metric_check.csv"
+    n_records = sum(len(records) for _, records in runs)
+    if not sheet.exists() and n_records >= METRIC_CHECK_SIZE:
+        write_metric_check_sheet(sheet, metric_check_sample(runs, seed), tool_names)
+        paths.append(sheet)
+    return paths

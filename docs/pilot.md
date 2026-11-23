@@ -39,7 +39,12 @@ TODO: answer either way, from the tables above. Do not change the design in resp
 
 ## 4. Metric check
 
-TODO: 20 records sampled with a fixed seed (`results/pilot/metric_check.csv`). A person judged from the raw output alone whether the model named a gold tool. Report the agreement with the code's `correct` field, and every disagreement with its cause.
+*How:* `make analyze` writes `results/pilot/metric_check.csv` once: 20 records sampled with `global_seed`. It never overwrites the sheet, so a person's answers are safe.
+1. For each row, read `gold_names` and `raw_output` only.
+2. Fill in `human_correct` (`yes` if the output names a gold tool, else `no`) and `notes`, before looking at the code's columns after `notes`.
+3. Get the agreement with `uv run python -c "from odtr.analysis.report import metric_check_agreement as a; print(a('results/pilot/metric_check.csv'))"`, which prints (agreements, rows checked).
+
+TODO: report the agreement, and every disagreement with its cause.
 
 ## 5. What broke or looked unreliable
 
@@ -51,4 +56,6 @@ TODO
 
 ## 7. FP4 estimate
 
-TODO: calls per block (`PLAN.md` Phase 10), time from the pilot latencies, and API cost from the Gemini token counts. List the assumptions: concurrency, the GPU backend's speed compared with local Ollama, and the price page and date.
+TODO: calls per block (`PLAN.md` Phase 10), time and API cost. List the assumptions: concurrency, the GPU backend's speed compared with local Ollama, and the price page and date.
+- Time: `report.estimate_hours(n_calls, seconds_per_call)`, where seconds per call is a pilot run's `wall_clock_s / n_records` from the tables above, not its mean latency. The runner sends several calls at once and times each one while the others are in flight, so on a backend that queues requests, latency includes waiting time.
+- Cost: `report.estimate_cost_usd` with the Gemini check's mean prompt and completion tokens (`pilot_scores.csv`), and the provider's prices on the day.
