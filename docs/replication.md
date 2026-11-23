@@ -110,22 +110,47 @@ Not reported as a replication. These settings are recorded so they can be checke
 | Short BM25 rankings | Lucene returns only tools sharing a term with the query. On `d0`, 16 of 7,960 queries get fewer than 100 hits, 5 fewer than 10, and one (`metatool_which_query_150`) none; one dev query is affected (`toolbench_sam_query_121`, 4 hits). The rest of the ranking is the remaining tools at their true BM25 score of 0, in `tool_id` order (a tie-break independent of the gold labels) | `retrieval.fill_zero_scores` |
 | Dense batching | At most 16 texts and 16,384 padded tokens per batch (`max_batch_tokens`), longest first. Memory only: on a 64-text sample the embeddings equal plain batching exactly (max difference 0.0) | `configs/base.yaml` |
 
-Real data (2026-11-19): the splits manifest is `sha256:e8fdd0d5…` on macOS. It matches WS-A's `a206f565…` once the files are converted to CRLF line endings: same content, written on Windows (`contracts.write_jsonl` does not fix `newline`; issue drafted for WS-0).
+Real data (2026-11-19): the splits manifest was `sha256:e8fdd0d5…` on macOS and `a206f565…` on Windows: same content, different line endings. Fixed on main (PR #9, `contracts.write_jsonl` now writes LF); with the `pilot` split added the manifest is `sha256:4001767e…` (rebuilt 2026-11-23; `dev.jsonl` unchanged byte for byte).
 
-Commands, once HO-2 and HO-3 land (`make data views` first):
+### Status (2026-11-23)
+
+| Step | Status |
+|---|---|
+| BM25 caches, five static index views | Done; metrics in §5 |
+| BM25 dev retrieved pools | Done; exported to `results/pilot/data/pools/retrieved/bm25/` (5 files, 300 queries each) |
+| Pilot tool list | v1: 424 tools from the BM25 pools, from `splits/pilot.jsonl` (identical to the `select_pilot` fallback used before HO-0) |
+| Qwen3 embeddings (`d0`, `dfull`; the other three views if time allows) | **Not run: compute.** See "Running the Qwen3 embeddings" below |
+| Qwen3 dev pools, frozen oracle pool, pilot tool list v2, §7 table | After the embeddings, about 15 minutes |
+
+Pilot queries whose labeled tool is in the BM25 top 10 (from the exported pools): `d0` 11/30, `d0_func` 12/30, `d0_tags` 12/30, `d0_whenlim` 11/30, `dfull` 12/30.
+
+Order of commands (BM25 and dense always as separate commands: on macOS the JVM and FAISS cannot share a process):
 
 ```bash
+make data views
 odtr retrieval build --retriever bm25 \
   --view d0 --view d0_func --view d0_tags --view d0_whenlim --view dfull
-odtr retrieval evaluate --retriever qwen3-emb --view d0      # metrics on all queries, per view
-odtr pools build --split dev                                  # dev retrieved + frozen dev oracle
-odtr pools pilot-tools                                        # -> results/pilot/pilot_tools.json (WS-A)
-odtr pools export                                             # -> results/pilot/data/pools/ (HO-6 + HO-8)
-odtr pools report                                             # gold-injection table for §7
+odtr retrieval evaluate --retriever bm25 --view d0 --gold toolret   # per view
+odtr pools build-retrieved --split dev
+odtr pools pilot-tools                                   # -> results/pilot/pilot_tools.json (WS-A)
+odtr pools export                                        # retrieved pools only until the oracle exists
+# once the Qwen3 caches exist (data/cache/qwen3-emb/{d0,dfull}.parquet):
+odtr pools build-retrieved --split dev
+odtr pools build-oracle --split dev                      # freezes the oracle (Rule 2)
+odtr pools pilot-tools && odtr pools export && odtr pools report   # report -> §7
 ```
 
-On Thursday, BM25 can go first. Build `--retriever bm25` caches, run `odtr pools build-retrieved --split dev` and `pilot-tools`, then rerun `pilot-tools` once the dense pools exist. The oracle pools (`build-oracle --split dev`) need the `qwen3-emb` `d0` cache.
+### Running the Qwen3 embeddings (on any machine)
+
+The pools need only the ranking caches, `data/cache/qwen3-emb/{view}.parquet` (top 100 tools for each of 7,960 queries, about 6 MB each), not the embeddings. So anyone with a GPU can run this step and send the cache files back:
+
+1. Clone the repo at `main`, `uv sync --extra retrieval` (PyTorch with CUDA on an NVIDIA machine), set `ODTR_DATA_ROOT` in `.env`.
+2. Get the raw data (README, "Get the raw data"; or copy `data/raw/`), then `make data views`.
+3. `uv run odtr retrieval build --retriever qwen3-emb --view d0 --view dfull` (then `d0_func`, `d0_tags`, `d0_whenlim` if time allows). It prints progress and an estimate every 50 batches; the longest tools come first, so the first estimates are pessimistic.
+4. Send back `$ODTR_DATA_ROOT/cache/qwen3-emb/` (and, optionally, `indexes/qwen3-emb/*/source.json`, which records the view hash and settings used).
+
+Estimates, not measured except the Mac: this Mac (M4, 16 GB), about 1.5–2.5 hours per view; a laptop RTX 3050 (4 GB), about 15–30 minutes per view in bf16. In fp32 the 0.6B model's weights take 2.4 GB, which leaves little room on a 4 GB card: there, set `precision: bf16` for `qwen3-embedding-0.6b` in `configs/models.yaml` (the stored weights are bf16, so they load exactly), and lower `max_batch_tokens` to 8192 if memory runs out. That precision change is a team decision and is recorded here if made.
 
 ## 7. Oracle pools: gold-injection rate per category
 
-Not built yet. For FP3: dev only, from `qwen3-emb`, without the gate. Run `odtr pools report` after the dev oracle pools are built and paste its table here.
+Not built yet (needs the Qwen3 `d0` cache). For FP3: dev only, from `qwen3-emb`, without the gate. Run `odtr pools report` after the dev oracle pools are built and paste its table here.

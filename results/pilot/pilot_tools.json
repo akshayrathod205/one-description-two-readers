@@ -1,6 +1,6 @@
 {
   "n_pilot_queries": 30,
-  "pilot_source": "odtr.data.select_pilot(dev, 10); pilot.jsonl not written yet",
+  "pilot_source": "splits/pilot.jsonl",
   "pools": [
     "retrieved/bm25/d0/dev.jsonl",
     "retrieved/bm25/d0_func/dev.jsonl",
