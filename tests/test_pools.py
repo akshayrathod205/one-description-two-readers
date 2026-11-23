@@ -230,6 +230,18 @@ def test_export_copies_dev_pools_and_frozen_oracle(unfrozen, tmp_path):
     _invoke(["pools", "export", "--dest", dest])  # same freeze again: fine
 
 
+def test_export_retrieved_pools_before_the_oracle_exists(unfrozen, tmp_path):
+    _invoke(["pools", "build-retrieved", "--split", "dev"])
+    dest = tmp_path / "pools"
+    out = _invoke(["pools", "export", "--dest", dest])
+    assert "retrieved pools only" in out
+    assert not (dest / "oracle").exists()
+    assert {p.name for p in dest.glob("retrieved/*/*/*.jsonl")} == {"dev.jsonl"}
+    _invoke(["pools", "build-oracle", "--split", "dev"])  # later: the oracle joins the export
+    _invoke(["pools", "export", "--dest", dest])
+    assert (dest / "oracle" / MANIFEST_NAME).is_file()
+
+
 def test_export_never_overwrites_a_different_freeze(unfrozen, tmp_path):
     _invoke(["pools", "build", "--split", "dev"])
     dest = tmp_path / "pools"

@@ -319,23 +319,29 @@ def pilot_tools(base: dict[str, Any]) -> dict[str, Any]:
 
 
 def export_pools(base: dict[str, Any], dest: Path, splits: list[str]) -> dict[str, int]:
-    """Copy the chosen splits' retrieved pools and the whole frozen oracle directory to `dest`
-    (DEC-13: pools are committed under results/pilot/data/pools/). A different oracle freeze
-    already at `dest` is never overwritten (Rule 2)."""
+    """Copy the chosen splits' retrieved pools, and the whole frozen oracle directory if it is
+    built, to `dest` (DEC-13: pools are committed under results/pilot/data/pools/). Retrieved
+    pools can go first, so BM25 runs need not wait for the dense embeddings. A different
+    oracle freeze already at `dest` is never overwritten (Rule 2)."""
     src = data_path("pools", base)
     oracle_src, oracle_dst = src / "oracle", dest / "oracle"
-    verify_manifest(oracle_src)
-    if (oracle_dst / MANIFEST_NAME).is_file():
-        old = json.loads((oracle_dst / MANIFEST_NAME).read_text(encoding="utf-8"))["digest"]
-        new = json.loads((oracle_src / MANIFEST_NAME).read_text(encoding="utf-8"))["digest"]
-        if old != new:
-            raise FrozenError(f"{oracle_dst} holds a different frozen oracle pool (Rule 2)")
+    has_oracle = (oracle_src / MANIFEST_NAME).is_file()
+    if has_oracle:
+        verify_manifest(oracle_src)
+        if (oracle_dst / MANIFEST_NAME).is_file():
+            old = json.loads((oracle_dst / MANIFEST_NAME).read_text(encoding="utf-8"))["digest"]
+            new = json.loads((oracle_src / MANIFEST_NAME).read_text(encoding="utf-8"))["digest"]
+            if old != new:
+                raise FrozenError(f"{oracle_dst} holds a different frozen oracle pool (Rule 2)")
+    else:
+        typer.echo("note: no frozen oracle pool yet; exporting the retrieved pools only")
     for split in splits:
         for path in sorted(src.glob(f"retrieved/*/*/{split}.jsonl")):
             target = dest / path.relative_to(src)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, target)
-    shutil.copytree(oracle_src, oracle_dst, dirs_exist_ok=True)
+    if has_oracle:
+        shutil.copytree(oracle_src, oracle_dst, dirs_exist_ok=True)
     return validate_all(base, dest)
 
 
