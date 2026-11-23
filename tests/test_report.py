@@ -1,10 +1,7 @@
 """Tests for the FP3 pilot outputs in odtr.analysis.report.
 
-The working parts (`build_registry`, the `analyze` command) are covered end to end by
+The registry and the `analyze` command as a whole are covered end to end by
 tests/test_pipeline.py.
-
-Tests marked `todo` cover skeleton functions: they are expected to fail with
-NotImplementedError. When you implement a function, delete `@todo` from its tests.
 """
 
 from __future__ import annotations
@@ -15,6 +12,7 @@ import pytest
 
 from odtr.analysis.report import (
     PILOT_COLUMNS,
+    d0_tool_names,
     estimate_cost_usd,
     estimate_hours,
     markdown_table,
@@ -27,7 +25,7 @@ from odtr.analysis.report import (
 from odtr.analysis.scoring import load_complete_runs, pilot_scores
 from odtr.contracts import ResultRow
 
-todo = pytest.mark.xfail(raises=NotImplementedError, strict=True, reason="skeleton")
+PILOT_FILES = {"pilot_scores.csv", "pilot_unified.md", "pilot_oracle.md", "pilot_split.md"}
 
 
 def row(selector: str, condition_id: str, metric: str, value: float) -> ResultRow:
@@ -40,7 +38,6 @@ def row(selector: str, condition_id: str, metric: str, value: float) -> ResultRo
 # --- Pilot tables ----------------------------------------------------------------------------
 
 
-@todo
 def test_pilot_table_pivots_one_block():
     rows = [
         row("qwen3-8b", "unified/d0/bm25", "acc_ret", 0.4),
@@ -58,7 +55,16 @@ def test_pilot_table_pivots_one_block():
     assert table[0]["recall_at_10"] is None  # missing metric
 
 
-@todo
+def test_pilot_table_writes_counts_as_integers():
+    rows = [
+        row("qwen3-8b", "oracle/d0", "n_records", 30.0),
+        row("qwen3-8b", "oracle/d0", "n_errors", 2.0),
+    ]
+    [line] = pilot_table(rows, "oracle")
+    assert line["n_records"] == 30 and isinstance(line["n_records"], int)
+    assert markdown_table([line], ["n_records", "n_errors"]).endswith("| 30 | 2 |\n")
+
+
 def test_markdown_table():
     text = markdown_table([{"view": "d0", "acc": 0.5, "recall": None}], ["view", "acc", "recall"])
     assert text == "| view | acc | recall |\n|---|---|---|\n| d0 | 0.500 | - |\n"
@@ -67,7 +73,6 @@ def test_markdown_table():
 # --- Metric check ----------------------------------------------------------------------------
 
 
-@todo
 def test_metric_check_sample_is_seeded(fixture_runs_dir):
     runs = load_complete_runs(fixture_runs_dir)  # 5 runs x 6 records = 30
     first = metric_check_sample(runs, seed=1)
@@ -76,14 +81,12 @@ def test_metric_check_sample_is_seeded(fixture_runs_dir):
     assert first != metric_check_sample(runs, seed=2)
 
 
-@todo
 def test_metric_check_sample_needs_enough_records(fixture_runs_dir):
     runs = load_complete_runs(fixture_runs_dir)
     with pytest.raises(ValueError):
         metric_check_sample(runs, seed=1, n=31)
 
 
-@todo
 def test_metric_check_sheet_round_trip(fixture_runs_dir, tmp_path):
     records = metric_check_sample(load_complete_runs(fixture_runs_dir), seed=1, n=4)
     sheet = tmp_path / "metric_check.csv"
@@ -103,7 +106,6 @@ def test_metric_check_sheet_round_trip(fixture_runs_dir, tmp_path):
     assert metric_check_agreement(sheet) == (3, 4)
 
 
-@todo
 def test_metric_check_sheet_is_never_overwritten(fixture_runs_dir, tmp_path):
     records = metric_check_sample(load_complete_runs(fixture_runs_dir), seed=1, n=4)
     sheet = tmp_path / "metric_check.csv"
@@ -112,16 +114,35 @@ def test_metric_check_sheet_is_never_overwritten(fixture_runs_dir, tmp_path):
         write_metric_check_sheet(sheet, records)
 
 
+def test_metric_check_sheet_names_the_gold_tools(fixture_runs_dir, tmp_path):
+    records = metric_check_sample(load_complete_runs(fixture_runs_dir), seed=1, n=4)
+    names = {r.gold_ids[0]: f"tool_{r.gold_ids[0]}" for r in records}
+    sheet = tmp_path / "metric_check.csv"
+    write_metric_check_sheet(sheet, records, tool_names=names)
+    with sheet.open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert [r["gold_names"] for r in rows] == [f"tool_{r.gold_ids[0]}" for r in records]
+    assert all(r["human_correct"] == "" and r["notes"] == "" for r in rows)
+
+
+def test_d0_tool_names(fixture_data_root):
+    names = d0_tool_names()
+    assert names is not None and names["t08"] == "run_python"
+
+
+def test_d0_tool_names_without_a_data_root(monkeypatch):
+    monkeypatch.delenv("ODTR_DATA_ROOT", raising=False)
+    assert d0_tool_names() is None  # `analyze` still runs on logs alone
+
+
 # --- FP4 estimate ----------------------------------------------------------------------------
 
 
-@todo
 def test_estimate_hours():
-    assert estimate_hours(3_600, mean_latency_s=1.0) == pytest.approx(1.0)
-    assert estimate_hours(3_600, mean_latency_s=1.0, concurrency=4) == pytest.approx(0.25)
+    # 3,600 calls at the pilot's 1 s of wall-clock time per call take 1 hour.
+    assert estimate_hours(3_600, seconds_per_call=1.0) == pytest.approx(1.0)
 
 
-@todo
 def test_estimate_cost_usd():
     # Made-up prices, for the arithmetic only: 1,000 calls x (1,000 x 0.30 + 10 x 2.50) / 1e6
     cost = estimate_cost_usd(1_000, 1_000, 10, usd_per_million_input=0.30,
@@ -132,15 +153,28 @@ def test_estimate_cost_usd():
 # --- Everything together ---------------------------------------------------------------------
 
 
-@todo
 def test_write_pilot_outputs(fixture_runs_dir, tmp_path):
     paths = write_pilot_outputs(fixture_runs_dir, tmp_path, seed=1)
-    names = {p.name for p in paths}
-    assert {"pilot_scores.csv", "pilot_unified.md", "pilot_oracle.md", "pilot_split.md"} <= names
-    assert "metric_check.csv" in names
+    assert {p.name for p in paths} == PILOT_FILES | {"metric_check.csv"}
+    assert all(p.is_file() for p in paths)
 
 
-@todo
+def test_write_pilot_outputs_keeps_a_filled_in_sheet(fixture_runs_dir, tmp_path):
+    write_pilot_outputs(fixture_runs_dir, tmp_path, seed=1)
+    sheet = tmp_path / "metric_check.csv"
+    sheet.write_text("a person's answers\n")
+    paths = write_pilot_outputs(fixture_runs_dir, tmp_path, seed=1)
+    assert {p.name for p in paths} == PILOT_FILES
+    assert sheet.read_text() == "a person's answers\n"
+
+
+def test_write_pilot_outputs_skips_the_sheet_with_too_few_records(tmp_path):
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()  # no runs yet
+    paths = write_pilot_outputs(runs_dir, tmp_path / "results", seed=1)
+    assert {p.name for p in paths} == PILOT_FILES
+
+
 def test_pilot_scores_feed_the_tables(fixture_runs_dir):
     rows = [r for m, recs in load_complete_runs(fixture_runs_dir) for r in pilot_scores(m, recs)]
     oracle = pilot_table(rows, "oracle")
