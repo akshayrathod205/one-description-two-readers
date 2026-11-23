@@ -1,8 +1,5 @@
 """Synthetic run logs with known answers (`workstreams/WS-D_analysis_split.md`). Owner: WS-D.
 
-Status: skeleton. Every function raises NotImplementedError; `tests/test_synthetic.py` pins
-down the expected behaviour.
-
 Why: the analysis is built and tested before real pilot records exist (the fallback for
 HO-9). A synthetic run is an ordinary S-6 run directory (`records.jsonl`, `manifest.json`,
 `summary.json`) that passes `odtr contracts check`. The difference from a real run is that
@@ -26,20 +23,33 @@ How outcomes are assigned (deterministic for a given seed):
 
 Counts rather than rates, so there is no rounding. Latency and token counts are the
 constants below, so their means are known too.
+
+Try it: `odtr synthetic generate --out <dir>`, then `make analyze RUNS=<dir> OUT=<dir2>`.
+Tests: `tests/test_synthetic.py`.
 """
 
 from __future__ import annotations
 
+import random
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
 import typer
 
 from odtr.config import make_condition_id
-from odtr.contracts import RunManifest, RunRecord, SplitRow
+from odtr.contracts import (
+    ErrorInfo,
+    RankedTool,
+    RunManifest,
+    RunRecord,
+    RunSummary,
+    SplitRow,
+    write_json,
+    write_jsonl,
+)
 
 SYNTHETIC_SELECTOR = "synthetic"
 SYNTHETIC_BACKEND = "synthetic (no model; tests only)"
@@ -54,6 +64,10 @@ COMPLETION_TOKENS = 5
 # Fixed start time, so the same seed writes byte-identical files. Record i starts at
 # START_TIME + i seconds and finishes LATENCY_S later.
 START_TIME = datetime(2026, 1, 1, tzinfo=UTC)
+# What the synthetic selector "says" when its output cannot be parsed: it names no candidate.
+UNPARSEABLE_OUTPUT = "I am not sure which tool fits."
+
+Outcome = Literal["error", "parse_failure", "correct", "wrong"]
 
 
 @dataclass(frozen=True)
@@ -81,7 +95,17 @@ class SyntheticCondition:
 
     def check(self, n_queries: int) -> None:
         """Raise ValueError if these counts cannot happen on `n_queries` queries."""
-        raise NotImplementedError("TODO: the three rules in the class docstring")
+        name = self.condition_id
+        if self.n_errors + self.n_parse_failures + self.n_correct > n_queries:
+            raise ValueError(f"{name}: errors + parse failures + correct > {n_queries} queries")
+        if self.pool_type == "oracle":
+            if (self.index_view, self.retriever, self.n_hits) != (None, None, None):
+                raise ValueError(f"{name}: an oracle pool has no index_view, retriever, or n_hits")
+            return
+        if self.n_hits is None:
+            raise ValueError(f"{name}: a retrieved pool needs n_hits")
+        if not self.n_correct <= self.n_hits <= n_queries:
+            raise ValueError(f"{name}: need n_correct <= n_hits <= {n_queries}")
 
 
 # A small made-up grid for `odtr synthetic generate` (30 queries). The unified dfull run
@@ -111,7 +135,23 @@ def synthetic_queries(n_per_category: int) -> list[SplitRow]:
     IDs are "syn_<category>_<i>" (i zero-padded to 2 digits), the labeled tool is
     "<query_id>_gold", and the gold set is that tool alone (no ToolEQ). Sorted by query ID.
     """
-    raise NotImplementedError("TODO: build SplitRow objects as described above")
+    queries = []
+    for category in CATEGORIES:
+        for i in range(n_per_category):
+            query_id = f"syn_{category}_{i:02d}"
+            gold = f"{query_id}_gold"
+            queries.append(
+                SplitRow(
+                    query_id=query_id,
+                    split=SYNTHETIC_SPLIT,
+                    category=category,
+                    text=f"Synthetic {category} query {i}",
+                    labeled_tool_id=gold,
+                    gold_ids=[gold],
+                    tooleq_covered=False,
+                )
+            )
+    return sorted(queries, key=lambda q: q.query_id)
 
 
 def make_records(
@@ -131,7 +171,124 @@ def make_records(
     - a parse failure has a raw output that names no candidate and `parsed_tool_id=None`.
     Call `condition.check(len(queries))` first. Records come out in query-ID order.
     """
-    raise NotImplementedError("TODO: shuffle, assign outcomes, build each RunRecord")
+    if not queries:
+        raise ValueError("a synthetic run needs at least one query")
+    condition.check(len(queries))
+    queries = sorted(queries, key=lambda q: q.query_id)
+    outcomes, hits = _assign_outcomes(condition, [q.query_id for q in queries], seed)
+    run_id = _run_id(queries[0].split, condition.condition_id, selector)
+    return [
+        _make_record(
+            condition,
+            query,
+            outcome=outcomes[query.query_id],
+            hit=query.query_id in hits,
+            run_id=run_id,
+            selector=selector,
+            started_at=START_TIME + timedelta(seconds=i),
+        )
+        for i, query in enumerate(queries)
+    ]
+
+
+def _assign_outcomes(
+    condition: SyntheticCondition, query_ids: Sequence[str], seed: int
+) -> tuple[dict[str, Outcome], set[str]]:
+    """Steps 1-3 of the module docstring. Returns {query_id: outcome} and the query IDs
+    whose gold tool was retrieved (always empty for an oracle pool)."""
+    order = list(query_ids)
+    random.Random(seed).shuffle(order)
+
+    plan: list[Outcome] = []
+    plan += ["error"] * condition.n_errors
+    plan += ["parse_failure"] * condition.n_parse_failures
+    plan += ["correct"] * condition.n_correct
+    plan += ["wrong"] * (len(order) - len(plan))
+    outcomes = dict(zip(order, plan, strict=True))
+
+    if condition.pool_type == "oracle":
+        return outcomes, set()
+    correct = [q for q in order if outcomes[q] == "correct"]
+    others = [q for q in order if outcomes[q] != "correct"]
+    n_other_hits = condition.n_hits - condition.n_correct  # n_hits is set: see check()
+    return outcomes, set(correct + others[:n_other_hits])
+
+
+def _run_id(split: str, condition_id: str, selector: str) -> str:
+    """Same format as the runner's run IDs (`selection.make_run_id`), trial 0."""
+    return f"{split}__{condition_id.replace('/', '__')}__{selector}__t0"
+
+
+def _make_record(
+    condition: SyntheticCondition,
+    query: SplitRow,
+    outcome: Outcome,
+    hit: bool,
+    run_id: str,
+    selector: str,
+    started_at: datetime,
+) -> RunRecord:
+    """One record. A synthetic tool's name is its tool ID."""
+    gold = query.labeled_tool_id
+    distractors = [f"{query.query_id}_c{j}" for j in range(POOL_SIZE)]
+    gold_in_pool = condition.pool_type == "oracle" or hit
+    pool = [gold, *distractors[: POOL_SIZE - 1]] if gold_in_pool else distractors
+
+    # Retrieved pools keep their ranking (gold first on a hit); oracle pools have none.
+    retrieved_list = gold_ranks = None
+    if condition.pool_type == "retrieved":
+        retrieved_list = [
+            RankedTool(tool_id=tool_id, score=float(POOL_SIZE - i), rank=i + 1)
+            for i, tool_id in enumerate(pool)
+        ]
+        rank_of = {t.tool_id: t.rank for t in retrieved_list}
+        gold_ranks = [rank_of.get(g) for g in query.gold_ids]
+
+    # What the selector answered. distractors[0] is in every pool and is never gold.
+    answer = {"correct": gold, "wrong": distractors[0]}.get(outcome)
+    returned = outcome != "error"
+    if not returned:
+        raw_output = None
+    elif outcome == "parse_failure":
+        raw_output = UNPARSEABLE_OUTPUT
+    else:
+        raw_output = answer
+
+    finished_at = started_at + timedelta(seconds=LATENCY_S)
+    return RunRecord(
+        run_id=run_id,
+        trial_id=0,
+        condition_id=condition.condition_id,
+        git_commit="synthetic",
+        config_hash="synthetic",
+        timestamp=finished_at,
+        started_at=started_at,
+        finished_at=finished_at,
+        query_id=query.query_id,
+        category=query.category,
+        split=query.split,
+        selector=selector,
+        selector_revision="synthetic",
+        retriever=condition.retriever,
+        index_view=condition.index_view,
+        prompt_view=condition.prompt_view,
+        pool_type=condition.pool_type,
+        candidates=pool,
+        retrieved_list=retrieved_list,
+        gold_ids=query.gold_ids,
+        gold_ranks=gold_ranks,
+        gold_injected=False if condition.pool_type == "oracle" else None,
+        raw_output=raw_output,
+        parsed_name=answer,
+        parsed_tool_id=answer,
+        parse_failure=outcome == "parse_failure",
+        correct=outcome == "correct",
+        prompt_tokens=PROMPT_TOKENS if returned else None,
+        completion_tokens=COMPLETION_TOKENS if returned else None,
+        latency_s=LATENCY_S if returned else None,
+        finish_reason="stop" if returned else None,
+        error=None if returned else ErrorInfo(type="SyntheticError", message="synthetic failure"),
+    )
 
 
 def make_manifest(
@@ -146,14 +303,53 @@ def make_manifest(
     config = {"base": {}, "run": {...the six run keys...}} so `report.build_registry` can
     read the split. Timestamps come from the records, never from the clock.
     """
-    raise NotImplementedError("TODO: fill every RunManifest field from the condition")
+    if not records:
+        raise ValueError("a manifest needs at least one record")
+    if {r.condition_id for r in records} != {condition.condition_id}:
+        raise ValueError(f"the records are not all from {condition.condition_id}")
+    run = {
+        "index_view": condition.index_view,
+        "pool_type": condition.pool_type,
+        "prompt_view": condition.prompt_view,
+        "retriever": condition.retriever,
+        "selector": selector,
+        "split": records[0].split,
+    }
+    return RunManifest(
+        run_id=records[0].run_id,
+        condition_id=condition.condition_id,
+        trial_id=0,
+        status="complete",
+        owner="synthetic",
+        git_commit="synthetic",
+        config_hash="synthetic",
+        config={"base": {}, "run": run},
+        selector=selector,
+        selector_revision=records[0].selector_revision,
+        backend=SYNTHETIC_BACKEND,
+        models={},
+        data_hashes={},
+        prompt_hashes={},
+        git_dirty=False,
+        seeds={"synthetic_seed": seed},
+        hardware={"cpu": "synthetic"},
+        n_expected=len(records),
+        created_at=min(r.started_at for r in records),
+        completed_at=max(r.finished_at for r in records),
+    )
 
 
 def write_run(runs_dir: Path, manifest: RunManifest, records: Sequence[RunRecord]) -> Path:
     """Write `runs_dir/<run_id>/` with records.jsonl, manifest.json, and summary.json
     (`RunSummary.from_records`), using the writers in `odtr.contracts`. Return the run
     directory. Raise FileExistsError if the run directory already exists."""
-    raise NotImplementedError("TODO: write the three files with contracts.write_*")
+    run_dir = Path(runs_dir) / manifest.run_id
+    if run_dir.exists():
+        raise FileExistsError(f"{run_dir} already exists; synthetic runs are never overwritten")
+    write_jsonl(run_dir / "records.jsonl", records)
+    write_json(run_dir / "manifest.json", manifest)
+    write_json(run_dir / "summary.json", RunSummary.from_records(records, manifest.backend))
+    return run_dir
 
 
 def write_synthetic_runs(
@@ -165,7 +361,14 @@ def write_synthetic_runs(
 ) -> list[Path]:
     """One synthetic run per (selector, condition), all on the same queries. Return the run
     directories in the order written."""
-    raise NotImplementedError("TODO: loop over selectors and conditions, call write_run")
+    queries = synthetic_queries(n_per_category)
+    paths = []
+    for selector in selectors:
+        for condition in conditions:
+            records = make_records(condition, queries, seed, selector)
+            manifest = make_manifest(condition, records, seed, selector)
+            paths.append(write_run(runs_dir, manifest, records))
+    return paths
 
 
 # --- CLI: `odtr synthetic generate` ----------------------------------------------------------

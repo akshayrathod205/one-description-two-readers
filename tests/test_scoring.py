@@ -2,10 +2,6 @@
 
 Expected values were counted by hand from the fixture records. Every fixture run has the
 same 6 dev queries; q03 is an error record and q06 a parse failure in every run.
-
-Tests marked `todo` cover skeleton functions: they are expected to fail with
-NotImplementedError. When you implement a function, delete `@todo` from its tests. If you
-forget, pytest reports the passing test as XPASS(strict) and fails, as a reminder.
 """
 
 from __future__ import annotations
@@ -32,8 +28,6 @@ from odtr.analysis.scoring import (
 )
 from odtr.contracts import RunSummary, read_json
 
-todo = pytest.mark.xfail(raises=NotImplementedError, strict=True, reason="skeleton")
-
 
 @pytest.fixture
 def runs(fixture_runs_dir):
@@ -44,7 +38,6 @@ def runs(fixture_runs_dir):
     }
 
 
-@todo
 @pytest.mark.parametrize(
     ("condition_id", "block"),
     [
@@ -57,25 +50,21 @@ def test_block_of(condition_id, block):
     assert block_of(condition_id) == block
 
 
-@todo
 def test_block_of_rejects_unknown_prefix():
     with pytest.raises(ValueError):
         block_of("mystery/d0")
 
 
-@todo
 def test_accuracy_counts_errors_and_parse_failures_as_wrong(runs):
     _, records, _ = runs["unified/d0/overlap"]
     assert accuracy(records) == pytest.approx(2 / 6)  # q05 and q09 correct; n stays 6
 
 
-@todo
 def test_retrieval_hit_is_none_for_oracle_records(runs):
     _, records, _ = runs["oracle/d0"]
     assert all(retrieval_hit(r) is None for r in records)
 
 
-@todo
 def test_error_record_still_has_a_retrieval_hit(runs):
     _, records, _ = runs["unified/d0/overlap"]
     q03 = next(r for r in records if r.query_id == "q03")
@@ -83,7 +72,6 @@ def test_error_record_still_has_a_retrieval_hit(runs):
     assert retrieval_hit(q03) is True  # gold at rank 4; retrieval happened before the call
 
 
-@todo
 def test_recall_at_k(runs):
     _, records, _ = runs["unified/d0/overlap"]
     assert recall_at_k(records) == pytest.approx(5 / 6)  # only q10 misses
@@ -91,14 +79,12 @@ def test_recall_at_k(runs):
     assert recall_at_k(oracle) is None
 
 
-@todo
 def test_mean_reciprocal_rank(runs):
     _, records, _ = runs["unified/d0/overlap"]
     # gold ranks: q05 1, q06 1, q10 miss, q09 1, q02 3, q03 4
     assert mean_reciprocal_rank(records) == pytest.approx((1 + 1 + 0 + 1 + 1 / 3 + 1 / 4) / 6)
 
 
-@todo
 def test_hit_accuracy(runs):
     _, records, _ = runs["unified/d0/overlap"]
     assert hit_accuracy(records) == pytest.approx(2 / 5)  # 5 hits, of which q05, q09 correct
@@ -106,7 +92,6 @@ def test_hit_accuracy(runs):
     assert accuracy(records) == pytest.approx(recall_at_k(records) * hit_accuracy(records))
 
 
-@todo
 def test_means_skip_error_records(runs):
     _, records, _ = runs["oracle/d0"]
     returned = [r for r in records if r.error is None]
@@ -116,14 +101,12 @@ def test_means_skip_error_records(runs):
     assert mean_tokens(records, "prompt_tokens") == pytest.approx(expected_prompt)
 
 
-@todo
 def test_wall_clock_matches_the_run_summary(runs):
     _, records, run_dir = runs["oracle/d0"]
     summary = read_json(run_dir / "summary.json", RunSummary)
     assert wall_clock_s(records) == pytest.approx(summary.wall_clock_s)
 
 
-@todo
 def test_accuracy_by_category(runs):
     _, records, _ = runs["oracle/d0"]
     assert accuracy_by_category(records) == {
@@ -133,7 +116,6 @@ def test_accuracy_by_category(runs):
     }
 
 
-@todo
 def test_correctness_by_query(runs):
     _, records, _ = runs["oracle/d0"]
     assert correctness_by_query(records) == {
@@ -146,14 +128,12 @@ def test_correctness_by_query(runs):
     }
 
 
-@todo
 def test_correctness_by_query_rejects_duplicates(runs):
     _, records, _ = runs["oracle/d0"]
     with pytest.raises(ValueError):
         correctness_by_query([*records, records[0]])
 
 
-@todo
 def test_hits_by_query(runs):
     _, records, _ = runs["unified/d0/overlap"]
     hits = hits_by_query(records)
@@ -163,7 +143,6 @@ def test_hits_by_query(runs):
         hits_by_query(oracle)
 
 
-@todo
 def test_pilot_scores_metrics(runs):
     manifest, records, _ = runs["unified/d0/overlap"]
     rows = {r.metric: r for r in pilot_scores(manifest, records)}
