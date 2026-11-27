@@ -332,6 +332,8 @@ def sentence_transformer_encoder(settings: dict[str, Any], model: dict[str, Any]
     instruction = settings["query_instruction"]
     batch_size = int(settings.get("batch_size", 32))
     max_tokens = int(settings.get("max_batch_tokens") or 0)
+    # In the job log, so a run that silently fell back to CPU is caught at once.
+    print(f"encoder: {model['model_id']} on {st.device}, {model['precision']}", flush=True)
 
     def encode(texts: list[str], is_query: bool) -> Any:
         import numpy as np
