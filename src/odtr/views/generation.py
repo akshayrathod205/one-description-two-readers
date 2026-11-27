@@ -4,27 +4,46 @@ guideline summarizer. See `odtr.views`."""
 from __future__ import annotations
 
 import json
+import os
 import re
+import threading
+import time
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from odtr.contracts import RunRecord, SplitRow, ToolRow, ViewRow, read_jsonl
+from odtr.config import ConfigError, load_models
+from odtr.contracts import SplitRow, ToolRow, ViewRow, read_jsonl
 from odtr.data import serialize_doc
 from odtr.views.static import _row, with_keys
+
+# Same conventions as WS-C's selector client (odtr.selection, docs/serving.md §2 and §5).
+DEFAULT_BASE_URL_ENV = "BASE_URL"
+DEFAULT_API_KEY_ENV = "API_KEY"
+REQUEST_TIMEOUT_S = 300
+MAX_CONSECUTIVE_ERRORS = 5
 
 # --- Generation (Phase 3b) --------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class GenResult:
+    text: str
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    finish_reason: str | None = None
+
+
 class Generator(Protocol):
-    """An LLM client for generation. The real one comes from WS-C's OpenAI-compatible client
-    (HO-4); `name` is the generator's key in `configs/models.yaml`."""
+    """An LLM client for generation. `name` is the generator's key in `configs/models.yaml`.
+    `complete` may return plain text (mocks) or a `GenResult`."""
 
     name: str
 
-    def complete(self, prompt: str) -> str: ...
+    def complete(self, prompt: str) -> str | GenResult: ...
 
 
 @dataclass
@@ -33,9 +52,121 @@ class MockGenerator:
 
     reply: Callable[[str], str]
     name: str = "mock"
+    revision: str = "mock"
 
     def complete(self, prompt: str) -> str:
         return self.reply(prompt)
+
+
+class GenerationAbort(RuntimeError):
+    """A problem that would spoil every call, so the run stops: thinking is on, or the endpoint
+    keeps failing."""
+
+
+class PromptTooLongError(RuntimeError):
+    """The prompt plus `max_tokens` reaches the context window; the backend may have cut it."""
+
+
+_THINK = re.compile(r"^\s*<think>(.*?)</think>\s*", flags=re.DOTALL)
+
+
+def _reasoning(message: Any) -> str | None:
+    """Thinking text a backend returns outside `content` (Ollama `reasoning`, vLLM
+    `reasoning_content`)."""
+    extra = getattr(message, "model_extra", None) or {}
+    for key in ("reasoning", "reasoning_content"):
+        value = getattr(message, key, None) or extra.get(key)
+        if value:
+            return str(value)
+    return None
+
+
+class OpenAIGenerator:
+    """The generator client, per `docs/serving.md` §5: one OpenAI-compatible endpoint for local
+    Ollama and vLLM on Delta. Everything comes from the model's `generator` entry in
+    `configs/models.yaml`: `model_id`, `extra_body` (how thinking is turned off), `context_length`,
+    and `base_url_env` / `api_key_env` (default `BASE_URL` / `API_KEY`). No retries (Rule 5)."""
+
+    def __init__(
+        self,
+        name: str,
+        entry: dict[str, Any],
+        *,
+        temperature: float,
+        max_tokens: int,
+        http_client: Any = None,
+    ) -> None:
+        from openai import OpenAI
+
+        base_url_env = entry.get("base_url_env", DEFAULT_BASE_URL_ENV)
+        base_url = os.environ.get(base_url_env)
+        if not base_url:
+            raise ConfigError(f"{base_url_env} is not set; see docs/serving.md section 2")
+        api_key = os.environ.get(entry.get("api_key_env", DEFAULT_API_KEY_ENV)) or "unused"
+        context_length = entry.get("context_length")
+        if not isinstance(context_length, int) or context_length <= max_tokens:
+            raise ConfigError(
+                f"models.yaml: generator {name}.context_length must be an integer above "
+                f"max_tokens ({max_tokens}); got {context_length!r}"
+            )
+        self.name = name
+        self.model_id = str(entry["model_id"])
+        self.revision = str(entry.get("revision") or entry["snapshot"])
+        self.backend = f"{entry['backend']} {entry['backend_version']} ({entry['precision']})"
+        self.extra_body = dict(entry.get("extra_body") or {})
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.context_length = context_length
+        self._client = OpenAI(
+            base_url=base_url,
+            api_key=api_key,
+            max_retries=0,  # Rule 5: no retries
+            timeout=REQUEST_TIMEOUT_S,
+            http_client=http_client,
+        )
+
+    def complete(self, prompt: str) -> GenResult:
+        resp = self._client.chat.completions.create(
+            model=self.model_id,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=self.temperature,
+            max_tokens=self.max_tokens,
+            extra_body=self.extra_body or None,
+        )
+        if not resp.choices or resp.usage is None:
+            raise RuntimeError("backend returned no choices or no token usage")
+        if resp.usage.prompt_tokens + self.max_tokens >= self.context_length:
+            raise PromptTooLongError(
+                f"prompt is {resp.usage.prompt_tokens} tokens; with max_tokens {self.max_tokens} "
+                f"it reaches context_length {self.context_length}"
+            )
+        choice = resp.choices[0]
+        text = choice.message.content or ""
+        think = _THINK.match(text)
+        if _reasoning(choice.message) or (think and think.group(1).strip()):
+            raise GenerationAbort(
+                f"{self.name} produced thinking; turn it off in its extra_body (docs/serving.md §4)"
+            )
+        if think:  # an empty <think></think> block, as Qwen3 emits with thinking disabled
+            text = text[think.end() :]
+        return GenResult(
+            text=text,
+            prompt_tokens=resp.usage.prompt_tokens,
+            completion_tokens=resp.usage.completion_tokens,
+            finish_reason=choice.finish_reason,
+        )
+
+
+def build_generator(name: str, gen_cfg: dict[str, Any]) -> OpenAIGenerator:
+    """The pinned generator `name` from the `generator` group of `configs/models.yaml`."""
+    models = load_models()["generator"]
+    if name not in models:
+        raise ConfigError(
+            f"generator {name!r} is not pinned in configs/models.yaml: {sorted(models)}"
+        )
+    return OpenAIGenerator(
+        name, models[name], temperature=gen_cfg["temperature"], max_tokens=gen_cfg["max_tokens"]
+    )
 
 
 class LeakError(AssertionError):
@@ -173,38 +304,90 @@ def generate(
     log_path: Path,
     guard: LeakGuard,
     gen_cfg: dict[str, Any],
+    *,
+    concurrency: int = 1,
+    retry_failed: bool = False,
     **extra: str,
 ) -> dict[str, int]:
-    """One call per tool, appended to `log_path` (prompt, raw output, generator, parse result).
-    Resumable: tools whose latest entry parsed are skipped; failed ones are retried on the next
-    run. Returns counts of calls made, skipped, and failed parses."""
-    done = {k for k, e in _read_log(log_path).items() if e["ok"]}
-    counts = {"called": 0, "skipped": 0, "failed": 0}
+    """One call per tool, appended to `log_path` with the prompt, raw output, generator and
+    revision, tokens, and parse result.
+
+    - Rule 3 first: every prompt is checked before any call, so one leak stops the whole run.
+    - Resumable, with no retries (Rule 5): a tool already in the log is skipped, whether it
+      worked or failed. `retry_failed` calls failed tools again, by explicit choice.
+    - A failed call (error, prompt too long, output cut at `max_tokens`, unparseable output) is
+      logged with `ok: false` and the run goes on. Thinking output, or
+      `MAX_CONSECUTIVE_ERRORS` errors in a row, stops it (`GenerationAbort`).
+
+    Returns counts: called, skipped, ok, failed."""
+    logged = _read_log(log_path)
+    skip = {k for k, e in logged.items() if e["ok"] or not retry_failed}
+    todo = [t for t in tools if t.tool_id not in skip]
+    prompts = {t.tool_id: tool_prompt(template, t, gen_cfg, **extra) for t in todo}
+    overlaps = {t.tool_id: guard.check(prompts[t.tool_id], own_doc=t.d0_text) for t in todo}
+    counts = {"called": 0, "skipped": len(tools) - len(todo), "ok": 0, "failed": 0}
+    lock = threading.Lock()
+    state = {"errors_in_a_row": 0, "stop": False}
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    with log_path.open("a", encoding="utf-8") as log:
-        for tool in tools:
-            if tool.tool_id in done:
-                counts["skipped"] += 1
-                continue
-            prompt = tool_prompt(template, tool, gen_cfg, **extra)
-            overlaps = guard.check(prompt, own_doc=tool.d0_text)
-            raw = generator.complete(prompt)
-            text = view_text(view_id, tool, raw, gen_cfg)
-            entry = {
-                "tool_id": tool.tool_id,
-                "view_id": view_id,
-                "generator": generator.name,
-                "timestamp": datetime.now(UTC).isoformat(),
-                "prompt": prompt,
-                "raw_output": raw,
-                "ok": text is not None,
-                "text": text,
-                "rule3_catalog_overlaps": overlaps,
-            }
+
+    def one(tool: ToolRow, log: Any) -> None:
+        if state["stop"]:
+            return
+        prompt = prompts[tool.tool_id]
+        started = time.perf_counter()
+        error = None
+        raised = False
+        result = GenResult(text="")
+        try:
+            out = generator.complete(prompt)
+            result = out if isinstance(out, GenResult) else GenResult(text=out)
+        except GenerationAbort:
+            state["stop"] = True
+            raise
+        except Exception as exc:  # noqa: BLE001 - any failed call is logged, never retried (Rule 5)
+            error = f"{type(exc).__name__}: {exc}"
+            raised = True
+        text = None
+        if error is None and result.finish_reason == "length":
+            error = "output cut at max_tokens"
+        elif error is None:
+            text = view_text(view_id, tool, result.text, gen_cfg)
+            error = None if text is not None else "output did not parse"
+        entry = {
+            "tool_id": tool.tool_id,
+            "view_id": view_id,
+            "generator": generator.name,
+            "generator_revision": getattr(generator, "revision", None),
+            "timestamp": datetime.now(UTC).isoformat(),
+            "latency_s": round(time.perf_counter() - started, 3),
+            "prompt": prompt,
+            "raw_output": result.text,
+            "prompt_tokens": result.prompt_tokens,
+            "completion_tokens": result.completion_tokens,
+            "finish_reason": result.finish_reason,
+            "ok": text is not None,
+            "text": text,
+            "error": error,
+            "rule3_catalog_overlaps": overlaps[tool.tool_id],
+        }
+        with lock:
             log.write(json.dumps(entry, ensure_ascii=False) + "\n")
             log.flush()
             counts["called"] += 1
-            counts["failed"] += text is None
+            counts["ok" if text is not None else "failed"] += 1
+            state["errors_in_a_row"] = state["errors_in_a_row"] + 1 if raised else 0
+            if state["errors_in_a_row"] >= MAX_CONSECUTIVE_ERRORS:
+                state["stop"] = True
+                raise GenerationAbort(f"{MAX_CONSECUTIVE_ERRORS} calls in a row failed: {error}")
+
+    with log_path.open("a", encoding="utf-8") as log:
+        if concurrency <= 1:
+            for tool in todo:
+                one(tool, log)
+        else:
+            with ThreadPoolExecutor(max_workers=concurrency) as pool:
+                for future in [pool.submit(one, t, log) for t in todo]:
+                    future.result()
     return counts
 
 
@@ -214,41 +397,3 @@ def assemble(tools: list[ToolRow], log_path: Path) -> list[ViewRow]:
     return [
         _row(t, entries[t.tool_id]["text"]) for t in tools if entries.get(t.tool_id, {}).get("ok")
     ]
-
-
-# --- Error-feedback guidelines (Phase 3b, d_errfb) --------------------------------------------
-
-
-def failure_cases(
-    records: list[RunRecord], dev: list[SplitRow], d0: dict[str, ViewRow], locked_ids: set[str]
-) -> list[dict[str, str]]:
-    """The DEC-6 run's failures, as (request, chosen tool, correct tool) cases. Rule 3: only dev
-    records from the `d0` prompt view on the oracle pool; refuses any test or api_subset query."""
-    texts = {r.query_id: r.text for r in dev}
-    cases = []
-    for rec in records:
-        if rec.split != "dev" or rec.query_id in locked_ids or rec.query_id not in texts:
-            raise LeakError(f"{rec.query_id} is not a dev query; d_errfb reads dev only (Rule 3)")
-        if rec.prompt_view != "d0" or rec.pool_type != "oracle":
-            raise ValueError(f"{rec.run_id}: DEC-6 failures come from d0 on the oracle pool")
-        if rec.correct:
-            continue
-        chosen = d0.get(rec.parsed_tool_id) if rec.parsed_tool_id else None
-        gold = d0[rec.gold_ids[0]]
-        cases.append(
-            {
-                "request": texts[rec.query_id],
-                "chosen": chosen.text if chosen else "(no valid tool chosen)",
-                "correct": gold.text,
-            }
-        )
-    return cases
-
-
-def guidelines_prompt(template: str, cases: list[dict[str, str]], max_cases: int = 50) -> str:
-    """The one step that reads queries (Rule 3): dev failures only, capped at `max_cases`."""
-    blocks = [
-        f"Case {i}\nRequest: {c['request']}\nPicked: {c['chosen']}\nCorrect: {c['correct']}"
-        for i, c in enumerate(cases[:max_cases], 1)
-    ]
-    return render(template, failures="\n\n".join(blocks))

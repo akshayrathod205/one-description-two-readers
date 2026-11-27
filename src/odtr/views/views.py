@@ -9,10 +9,11 @@ from typing import Annotated, Any
 
 import typer
 
-from odtr.config import REPO_ROOT, VIEW_IDS, data_path
+from odtr.config import REPO_ROOT, VIEW_IDS, data_path, load_base
 from odtr.contracts import ToolRexRow, ToolRow, ViewRow, read_parquet, write_parquet
 from odtr.data import BUILD_INFO
-from odtr.views.generation import LeakGuard, MockGenerator, assemble, generate
+from odtr.views.files import export_view, read_tool_ids, samples_markdown
+from odtr.views.generation import LeakGuard, MockGenerator, assemble, build_generator, generate
 from odtr.views.static import (
     GENERATED_VIEWS,
     _views_cfg,
@@ -77,42 +78,134 @@ def check_cmd(
     typer.echo(stats_table(views))
 
 
+GENERATABLE = ("d0_queries", "dcon")
+ViewOpt = Annotated[str, typer.Option(help="d0_queries or dcon.")]
+ToolIdsOpt = Annotated[
+    Path | None,
+    typer.Option(
+        help="Tools to generate: WS-B's results/pilot/pilot_tools.json (a `tool_ids` list), a "
+        "JSON list, or one ID per line. Default: the whole catalog."
+    ),
+]
+
+
+def _check_view(view: str) -> None:
+    if view not in GENERATABLE:
+        raise typer.BadParameter(
+            f"--view must be one of {GENERATABLE}; d_errfb needs the DEC-6 run"
+        )
+
+
+def _select(tools: list[ToolRow], tool_ids: Path | None) -> list[ToolRow]:
+    if tool_ids is None:
+        return tools
+    wanted = read_tool_ids(tool_ids)
+    by_id = {t.tool_id: t for t in tools}
+    unknown = [t for t in wanted if t not in by_id]
+    if unknown:
+        raise typer.BadParameter(f"{len(unknown)} tool IDs are not in the catalog: {unknown[:5]}")
+    return [by_id[t] for t in wanted]
+
+
 @app.command("generate")
 def generate_cmd(
-    view: Annotated[str, typer.Option(help="d0_queries or dcon.")],
-    tool_ids: Annotated[
-        Path | None, typer.Option(help="File with one tool ID per line (default: all tools).")
+    view: ViewOpt,
+    tool_ids: ToolIdsOpt = None,
+    generator: Annotated[
+        str | None,
+        typer.Option(
+            help="Key in the generator group of configs/models.yaml (default: views.generation.generator in base.yaml)."
+        ),
     ] = None,
-    mock: Annotated[bool, typer.Option(help="Use a fixed fake reply (dry run).")] = False,
+    concurrency: Annotated[int, typer.Option(min=1, help="Parallel calls (vLLM: 16).")] = 1,
+    retry_failed: Annotated[
+        bool, typer.Option(help="Call tools whose earlier attempt failed again.")
+    ] = False,
+    mock: Annotated[bool, typer.Option(help="Fake replies, written under views/_mock/.")] = False,
 ) -> None:
-    """Generate a view for some or all tools, then write data/views/{view}.parquet from the log
-    in data/views/logs/{view}.jsonl. Resumable. `--mock` writes under data/views/_mock/ so fake
-    text never reaches a real view file."""
-    if view not in ("d0_queries", "dcon"):
-        raise typer.BadParameter("generate d0_queries or dcon; d_errfb needs the DEC-6 run")
-    if not mock:
-        raise typer.BadParameter(
-            "no generator client yet: it comes with HO-4 (WS-C, docs/serving.md). Use --mock."
-        )
+    """Generate a view with the pinned generator, then write $ODTR_DATA_ROOT/views/{view}.parquet
+    from the log in views/logs/{view}.jsonl. Resumable: rerun the same command after a stop, or
+    with a longer tool list to top up. The endpoint comes from BASE_URL / API_KEY (or the
+    entry's base_url_env / api_key_env), as in docs/serving.md."""
+    _check_view(view)
     gen_cfg = _views_cfg()["generation"]
     tools, _, _ = _load_processed()
-    if tool_ids is not None:
-        wanted = {line.strip() for line in tool_ids.read_text().splitlines() if line.strip()}
-        unknown = wanted - {t.tool_id for t in tools}
-        if unknown:
-            raise typer.BadParameter(f"unknown tool IDs {sorted(unknown)[:5]}")
-        tools = [t for t in tools if t.tool_id in wanted]
-    fake = json.dumps([f"example request {i}" for i in range(gen_cfg["n_example_queries"])])
-    generator = MockGenerator(
-        reply=lambda _: fake if view == "d0_queries" else "A mock description.", name="mock"
-    )
+    chosen = _select(tools, tool_ids)
+    if mock:
+        fake = json.dumps([f"example request {i}" for i in range(gen_cfg["n_example_queries"])])
+        client: Any = MockGenerator(
+            reply=lambda _: fake if view == "d0_queries" else "A mock description."
+        )
+        out = data_path("views") / "_mock"
+    else:
+        client = build_generator(generator or gen_cfg["generator"], gen_cfg)
+        out = data_path("views")
+        typer.echo(
+            f"generator {client.name}: {client.model_id} @ {client.revision}, {client.backend}"
+        )
     template = (REPO_ROOT / gen_cfg["prompts"][view]).read_text(encoding="utf-8")
     guard = LeakGuard.from_splits_dir(data_path("splits"))
-    out = data_path("views") / "_mock" if mock else data_path("views")
     log_path = out / "logs" / f"{view}.jsonl"
-    counts = generate(view, tools, generator, template, log_path, guard, gen_cfg)
-    all_tools, _, _ = _load_processed()
-    rows = assemble(all_tools, log_path)
+    counts = generate(
+        view,
+        chosen,
+        client,
+        template,
+        log_path,
+        guard,
+        gen_cfg,
+        concurrency=concurrency,
+        retry_failed=retry_failed,
+    )
+    rows = assemble(tools, log_path)
     if rows:
         write_parquet(out / f"{view}.parquet", rows)
+    done = {r.tool_id for r in rows}
+    missing = [t.tool_id for t in chosen if t.tool_id not in done]
     typer.echo(f"{view}: {counts}; {len(rows)} tools in {out / f'{view}.parquet'}")
+    if missing:
+        typer.echo(
+            f"{len(missing)} listed tools have no text yet (failed: see the log), e.g. "
+            f"{missing[:5]}. Rerun with --retry-failed to call them again."
+        )
+
+
+@app.command("export")
+def export_cmd(
+    view: ViewOpt,
+    tool_ids: Annotated[
+        Path,
+        typer.Option(help="The tool list the pilot needs, e.g. results/pilot/pilot_tools.json."),
+    ],
+    to: Annotated[Path, typer.Option(help="Pilot folder in the repo.")] = REPO_ROOT
+    / "results"
+    / "pilot",
+) -> None:
+    """Copy a generated view into results/pilot/data/views/ (what `make pilot-inputs` copies)
+    and its log into results/pilot/logs/views/, for committing. Refuses unless every listed tool
+    has generated text."""
+    _check_view(view)
+    tools, _, _ = _load_processed()
+    info = export_view(view, data_path("views"), tools, read_tool_ids(tool_ids), to)
+    for key in ("view_file", "log_file"):
+        typer.echo(
+            f"{key.split('_')[0]}: {info[key]}  sha256:{info[key.replace('file', 'sha256')]}"
+        )
+    typer.echo(f"{view}: {info['tools']} tools, covering all {info['listed']} listed")
+
+
+@app.command("samples")
+def samples_cmd(
+    view: ViewOpt,
+    n: Annotated[int, typer.Option(help="How many tools.")] = 30,
+) -> None:
+    """Print `n` seeded random generated texts as a Markdown table for docs/data_audit.md §9."""
+    _check_view(view)
+    out = data_path("views")
+    generated = read_parquet(out / f"{view}.parquet", ViewRow)
+    d0 = (
+        {r.tool_id: r for r in read_parquet(out / "d0.parquet", ViewRow)}
+        if (out / "d0.parquet").exists()
+        else {}
+    )
+    typer.echo(samples_markdown(view, generated, d0, n=n, seed=load_base()["global_seed"]))

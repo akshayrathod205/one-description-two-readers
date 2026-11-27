@@ -44,9 +44,14 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 ## DEC-5: Generator LLM for generated views
 - Status: open (FP3 part proposed)
 - Owner: WS-A
-- Decision: For the FP3 pilot, local Qwen3-8B on Ollama, generating `d0_queries` and `dcon` only for the tools in the pilot pools (a few hundred calls). If that is too slow, use Gemini. The generator for full-catalog generation is chosen after FP3.
-- Why:
-- Date:
+- Decision:
+  - **FP3 pilot:** Qwen3-8B in bf16 on vLLM on NCSA Delta (`qwen3-8b-vllm` in the `generator` group of `configs/models.yaml`: Hugging Face revision `b968826d9c46dd6066d109eabc6255188de91218`, vLLM 0.33.0).
+    - It generates `d0_queries` and `dcon` only for the tools in WS-B's pilot tool list (`results/pilot/pilot_tools.json`, 424 tools in v1).
+    - Decoding: temperature 0, `max_tokens` 512, thinking off (`chat_template_kwargs: {enable_thinking: false}`), no retries.
+  - **Local runs:** `qwen3-8b` (Ollama, 4-bit) is pinned for local runs and dry runs only. Its output is never committed as a pilot view.
+  - **Full-catalog generation:** the generator is chosen after FP3.
+- Why: Delta became available (DEC-1), and the same weights in full precision are closer to what FP4 will use than a 4-bit local model. It is also the model WS-C serves for the 8B selector, so the pin is shared.
+- Date: 2026-11-27 (was: local Qwen3-8B on Ollama, proposed 2026-11-17)
 
 ## DEC-6: Selector whose dev failures feed the error-feedback rewrite
 - Status: open (after FP3)

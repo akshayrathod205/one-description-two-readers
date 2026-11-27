@@ -306,9 +306,11 @@ def test_generate_is_resumable_and_logged(tmp_path: Path) -> None:
     replies = iter(["", "Desc two.", "Desc three.", "Desc one."])  # first parse fails
     gen = V.MockGenerator(reply=lambda _: next(replies), name="mock-gen")
     first = V.generate("dcon", TOOLS, gen, template, log, GUARD, GEN)
-    assert first == {"called": 3, "skipped": 0, "failed": 1}
-    second = V.generate("dcon", TOOLS, gen, template, log, GUARD, GEN)
-    assert second == {"called": 1, "skipped": 2, "failed": 0}  # only the failed tool is retried
+    assert first == {"called": 3, "skipped": 0, "ok": 2, "failed": 1}
+    again = V.generate("dcon", TOOLS, gen, template, log, GUARD, GEN)
+    assert again == {"called": 0, "skipped": 3, "ok": 0, "failed": 0}  # no retries by default
+    second = V.generate("dcon", TOOLS, gen, template, log, GUARD, GEN, retry_failed=True)
+    assert second == {"called": 1, "skipped": 2, "ok": 1, "failed": 0}  # only the failed tool
     entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     assert {"prompt", "raw_output", "generator", "timestamp", "ok"} <= set(entries[0])
     assert entries[0]["generator"] == "mock-gen"
@@ -376,7 +378,7 @@ def test_cli_build_real_data_writes_static_views_only(tmp_path: Path) -> None:
 
     root = tmp_path / "root"
     make_raw(root, n_tools=4, n_single=8)
-    env = {"ODTR_DATA_ROOT": str(root)}
+    env = {"ODTR_DATA_ROOT": str(root), "BASE_URL": None}  # no endpoint in tests
     split_args = [
         "--dev-per-category",
         "3",
@@ -398,5 +400,5 @@ def test_cli_build_real_data_writes_static_views_only(tmp_path: Path) -> None:
     assert (root / "views" / "_mock" / "dcon.parquet").exists()
     assert not (root / "views" / "dcon.parquet").exists()  # mock output stays apart
     real = CliRunner().invoke(app, ["views", "generate", "--view", "dcon"], env=env)
-    assert real.exit_code != 0 and "HO-4" in real.output
+    assert real.exit_code != 0 and "BASE_URL" in str(real.exception)  # needs an endpoint
     assert CliRunner().invoke(app, ["views", "check"], env=env).exit_code == 0

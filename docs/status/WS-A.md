@@ -1,64 +1,51 @@
 # Status — WS-A (Data and description views)
-Last updated: 2026-11-18 by Samarth (Claude Code session)
+Last updated: 2026-11-27 by Samarth (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
-- None yet. Two handoffs are ready and wait for their PRs to merge:
-  - HO-2 (FP3 scope), on `ws-a/loaders-splits`;
-  - HO-3 (FP3 scope), on `ws-a/static-views`.
+- **HO-2 (FP3 scope): processed data and splits (S-1, S-2).** Merged in PR #7 (`ws-a/static-views`, which includes `ws-a/loaders-splits`).
+  - Rebuild locally with `make data`, after downloading the raw data (README, "Get the raw data").
+  - 44,453 tools and 7,960 queries; dev 300, test 600, api_subset 200, pilot 30.
+  - Splits manifest for dev, test, and api_subset: `sha256:a206f565ef90538607c5b7f0264ecaa34384a3baa52fb163853e39118acc160a`. Adding `pilot.jsonl` changes the manifest hash, not the three files.
+  - Gold = the labeled tool only (ToolEQ not released).
+- **HO-3 (FP3 scope): the six static views (S-3) for the whole catalog.** Merged in PR #7.
+  - Rebuild with `make views` (seconds).
+  - `dfull` is byte-identical to Tool-REX's released document, and `d0_pad` matches `dfull`'s length (DEC-7, DEC-8). File hashes are in `docs/data_audit.md` §8.
 
 ## In progress
-- **HO-2 (FP3 scope): processed data and splits.** Files: `src/odtr/data.py`, `tests/test_data.py`.
-  - Rebuild with `make data`: 44,453 tools, 7,960 queries; dev 300, test 600, api_subset 200.
-  - Splits manifest: `sha256:a206f565ef90538607c5b7f0264ecaa34384a3baa52fb163853e39118acc160a`.
-- **HO-3 (FP3 scope): the six static views for the whole catalog.** Files:
-  - `src/odtr/views/` (the stub `views.py` became a package: `static.py`, `generation.py`, `views.py` for the CLI, `__init__.py`);
-  - `tests/test_views.py`;
-  - the `views` section of `configs/base.yaml`;
-  - `prompts/gen_*.txt`;
-  - a small change to `src/odtr/data.py`: it now writes `processed/BUILD.json`;
-  - `docs/data_audit.md`, `docs/decisions.md` (DEC-7, DEC-8), this file.
-  - Rebuild with `make data` then `make views` (8 seconds). File hashes are in `docs/data_audit.md` §8.
-  - `views build` writes only the static views for real data. Placeholder generated views are written only for fixture data (`processed/BUILD.json` with `source: fixtures`).
-- **HO-7 prep, ready to run when its inputs arrive:**
-  - `odtr views generate --view {d0_queries,dcon} --tool-ids FILE`;
-  - it is resumable, logs to `data/views/logs/`, and is guarded for Rule 3;
-  - tested with `--mock`, which writes to `data/views/_mock/`.
-- **`d_errfb` prep:** `failure_cases`, `guidelines_prompt`, and the two prompts are written and tested on fixture run records. There is no CLI yet; it is wired up after the DEC-6 run.
+- **HO-7 (FP3 scope): `d0_queries` and `dcon` for the pilot tools.** Branch `ws-a/pilot-generation`. Files:
+  - `src/odtr/views/` (`generation.py` has the real client; new `files.py` and `errfb.py`; `views.py` gains `--generator`, `--concurrency`, `--retry-failed`, `export`, `samples`);
+  - `tests/test_views.py`, `tests/test_generation_client.py` (new);
+  - `configs/models.yaml` (the `generator` group: `qwen3-8b-vllm`, `qwen3-8b`);
+  - `configs/base.yaml` (`views.generation.generator`);
+  - `docs/data_audit.md` (§9, and §10, the runbook);
+  - `docs/decisions.md` (DEC-5).
+- **What the code does:**
+  - `odtr views generate` calls the pinned generator through an OpenAI-compatible endpoint (`docs/serving.md` §5): `BASE_URL` and `API_KEY` from the environment, temperature 0, no retries, thinking off.
+  - The same command works on vLLM on Delta and on local Ollama (`--generator qwen3-8b`).
+  - `--tool-ids` reads `results/pilot/pilot_tools.json`.
+  - `odtr views export` copies the views into `results/pilot/data/views/` and the logs into `results/pilot/logs/views/`.
+- **Next:**
+  - Akshay runs the commands in `docs/data_audit.md` §10 on Delta and sends back the four files.
+  - WS-A then reviews 30 samples per view (`odtr views samples`) into audit §9 and opens the PR that delivers HO-7.
 
 ## Blocked
-- **HO-7 generation** (FP3 Fri 20) needs:
-  - HO-4 (WS-C), the Ollama endpoint and client. `views generate` refuses to run without `--mock` until then; wiring in WS-C's client is a small change.
-  - The pilot tool list (WS-B).
-- **`pilot.jsonl`** needs HO-0 (WS-0) to add `pilot` to `contracts.Split`.
-- **`d_errfb`** needs HO-10 (WS-C) and DEC-6. Planned for after FP3.
-- **E-A2** needs HO-14 (the freeze), HO-5, and HO-6.
+- HO-7 needs the generation run on Delta (Akshay). The code is ready.
+- `d_errfb` needs HO-10 (WS-C) and DEC-6, after FP3.
+- E-A2 needs HO-14 (the freeze), HO-5, and HO-6.
 
 ## Done (internal, not handoffs)
-- FP3 report section "Tasks and data" drafted in `fp3_report.md`.
-- Proposed updates to WS-0's files, waiting for Akshay's review:
-  - `README.md`: how to get the raw data, Windows commands, the new commands;
-  - `PLAN.md`: the released counts, ToolEQ's status, DEC-7 views, the `views/` package;
-  - `CLAUDE.md`, `.github/CODEOWNERS` (`views.py` to `views/`), and workstream files B–D.
-  - Sent as a patch for him to apply. Until it is merged, CODEOWNERS points at a file that no longer exists.
-- The audit (Q1–Q7) and DEC-7 and DEC-8, both proposed. `dfull` is byte-identical to Tool-REX for all 44,441 tools with a profile, and `d0_pad` matches `dfull`'s length exactly.
-- The Rule 3 scan of the whole catalog found one overlap: `craft_Vqa_tool_522` contains the text of `craft_Vqa_query_52` (test). The guard allows it and logs it (audit §6).
+- Data audit Q1–Q7. DEC-7 and DEC-8 proposed; DEC-5 updated for Delta.
+- FP3 report section "Tasks and data" (`fp3_report.md`).
+- The Rule 3 catalog overlap (`craft_Vqa_tool_522` contains `craft_Vqa_query_52`'s text) is allowed and logged (audit §6).
+- The generation client is tested against a fake OpenAI-compatible endpoint:
+  - request fields, thinking stops the run, no retries on a 500;
+  - output cut at `max_tokens` and prompts too long for the context window are failures;
+  - 5 errors in a row stop the run; concurrency; Rule 3 is checked before any call.
+  - Not yet run against a live model.
 
 ## Notes for next session
-- Others rebuild WS-A's outputs with no files from us. They download the raw data once (three pinned `git clone`s, in the proposed README section "Get the raw data"), then run `make data` and `make views`.
-- For WS-0 at HO-0:
-  - add `pilot` to `contracts.Split` and to `RunConfig.split`;
-  - then `tests/fixtures/pipeline.py` must pass `--pilot-per-category 1`.
-- For WS-C:
-  - tool names are not unique (audit Q6, DEC-9);
-  - HO-4: generation needs an object with `.name` and `.complete(prompt) -> str` (`odtr.views.Generator`);
-  - there are long `d0` documents (92 over 1,000 words), so decide on truncation together.
-- For WS-B:
-  - query instructions are dropped (DEC-4);
-  - `make views` builds every static index view; `d0_pad` is a prompt-only view.
-- For the team, decisions to confirm:
-  - DEC-7 and DEC-8;
-  - the released counts (44,453 tools, 7,960 queries);
-  - the `craft_Vqa_query_52` overlap: keep it with logging, or drop it from test;
-  - the `dcon` format: name, the new description, and parameter keys from `d0`.
-- Next, when HO-4 and the pilot tool list arrive: wire in the client, generate for the pilot tools, commit to `results/pilot/data/views/`, and put 30 samples per view in audit §9.
+- Local `data/splits/` may predate `pilot` in the contract. If `pilot.jsonl` is missing, delete `splits/` and run `make data`.
+- If WS-B sends pilot tool list v2: rerun the §10 commands with it. Only new tools are called; then export again.
+- On Windows checkouts, 16 fixture tests fail because of line endings (`core.autocrlf`). With LF fixtures, all tests pass. The `.gitattributes` fix is with WS-0.
+- Decisions still open for the team: DEC-5, DEC-7, DEC-8; keep or drop `craft_Vqa_query_52`; the `dcon` format; truncating long documents (with WS-C).
