@@ -9,10 +9,11 @@
 # cells with index == prompt are skipped: they are the unified cells.
 
 blocks:
-  # FP3 pilot (DEC-12): 22 runs x 30 queries per selector.
+  # FP3 pilot (DEC-12): 22 runs x 30 queries per selector, on NCSA Delta at full precision.
   pilot:
     split: pilot
-    selectors: [qwen3-8b, qwen3-1.7b]
+    # Full precision on Delta (DEC-1). For a local run, pass an Ollama entry with --selector.
+    selectors: [qwen3-8b-vllm, qwen3-1.7b-vllm]
     unified: # 10 runs
       retrievers: [bm25, qwen3-emb]
       views: [d0, d0_func, d0_tags, d0_whenlim, dfull]

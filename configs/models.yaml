@@ -13,22 +13,50 @@
 # odtr.config.load_models() rejects entries that are missing these fields or are not pinned.
 # Owners add their own entries, with integration-owner review (TEAM.md §2).
 
-# WS-C: Qwen3 selectors (thinking disabled).
-# FP3 pilot only (Rule 6 exception): local Ollama, 4-bit. `snapshot` is the Ollama tag plus the
-# manifest digest (`curl -s localhost:11434/api/tags`); `ollama pull` the tag and check that the
-# digest matches before running. Optional endpoint fields, read by odtr.selection:
+# WS-C: Qwen3 selectors (thinking disabled). Fields read by odtr.selection:
+#   context_length (required): the context window the backend serves, in tokens. A prompt that
+#     reaches it (with max_tokens) is recorded as a failure, never scored after a cut. On Ollama it must
+#     match OLLAMA_CONTEXT_LENGTH (default 4096), which the runner checks before starting.
 #   base_url_env / api_key_env: env vars with the endpoint and key (default BASE_URL / API_KEY)
 #   extra_body: backend-specific request fields. On Ollama's OpenAI-compatible endpoint,
 #     `think: false` does NOT disable Qwen3 thinking; `reasoning_effort: none` does (checked
 #     2026-11-18 on Ollama 0.19.0). On vLLM: chat_template_kwargs: {enable_thinking: false}.
-# FP4 entries (vLLM, bf16, Hugging Face commit) are added once the GPU is available (DEC-1).
+#
+# `-vllm` entries: full precision on NCSA Delta (DEC-1), Hugging Face commit read 2026-11-26
+# from https://huggingface.co/api/models/<model_id> ("sha"). Serve with
+# `vllm serve <model_id> --revision <revision> --dtype bfloat16 --max-model-len <context_length>`
+# (docs/serving.md section 9). backend_version is the vLLM release to install; confirm it runs
+# on Delta's CUDA before the first job.
+# Ollama entries: local development only (4-bit, Rule 6 exception). `snapshot` is the Ollama tag
+# plus the manifest digest (`curl -s localhost:11434/api/tags`).
 selectors:
+  qwen3-1.7b-vllm:
+    model_id: Qwen/Qwen3-1.7B
+    revision: 70d244cc86ccca08cf5af4e1e306ecf908b1ad5e
+    backend: vllm
+    backend_version: 0.33.0
+    precision: bf16
+    context_length: 32768
+    extra_body:
+      chat_template_kwargs:
+        enable_thinking: false
+  qwen3-8b-vllm:
+    model_id: Qwen/Qwen3-8B
+    revision: b968826d9c46dd6066d109eabc6255188de91218
+    backend: vllm
+    backend_version: 0.33.0
+    precision: bf16
+    context_length: 32768
+    extra_body:
+      chat_template_kwargs:
+        enable_thinking: false
   qwen3-1.7b:
     model_id: qwen3:1.7b
     snapshot: qwen3:1.7b@sha256:8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7
     backend: ollama
     backend_version: 0.19.0
     precision: Q4_K_M
+    context_length: 16384
     extra_body:
       reasoning_effort: none
   qwen3-8b:
@@ -37,6 +65,7 @@ selectors:
     backend: ollama
     backend_version: 0.19.0
     precision: Q4_K_M
+    context_length: 16384
     extra_body:
       reasoning_effort: none
 
@@ -53,6 +82,7 @@ api:
     precision: provider-managed (not disclosed)
     base_url_env: GEMINI_BASE_URL
     api_key_env: GEMINI_API_KEY
+    context_length: 1048576
     extra_body:
       reasoning_effort: none
 
