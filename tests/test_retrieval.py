@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import subprocess
 import sys
 
@@ -182,6 +183,37 @@ def test_dense_rank_rejects_cache_of_wrong_size(tmp_path):
     q = [QueryRow(query_id="q1", text="news", category="web", gold_tool_ids=["t2"])]
     with pytest.raises(ValueError, match="embeddings for 4 tools"):
         dense_rank(q, _docs(), 3, _fake_encoder([]), cache)
+
+
+_DENSE_NO_JAVA_PROBE = """
+import sys
+import numpy as np
+import odtr.cli, odtr.pools
+from odtr.config import load_base
+from odtr.contracts import QueryRow, ViewRow
+from odtr.retrieval import dense_rank, retriever_settings
+assert retriever_settings("qwen3-emb", load_base())["type"] == "dense"
+docs = [ViewRow(tool_id=t, name=t, text=t, n_words=1) for t in ("t1", "t2")]
+q = [QueryRow(query_id="q1", text="x", category="web", gold_tool_ids=["t1"])]
+enc = lambda texts, is_query: np.eye(2, dtype="float32")[: len(texts)]
+dense_rank(q, docs, 2, enc, __import__("pathlib").Path(sys.argv[1]) / "e.npy")
+print(sorted(m for m in sys.modules if m.startswith(("pyserini", "jnius", "jpype", "scyjava"))))
+"""
+
+
+def test_dense_path_never_loads_java(tmp_path):
+    """The Qwen3 step runs on machines without a JDK (NCSA Delta): nothing on the dense path
+    may import Pyserini or a Java bridge. Checked in a fresh process with JAVA_HOME unset."""
+    pytest.importorskip("faiss")
+    env = {k: v for k, v in os.environ.items() if k != "JAVA_HOME"}
+    out = subprocess.run(
+        [sys.executable, "-c", _DENSE_NO_JAVA_PROBE, str(tmp_path)],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    ).stdout
+    assert out.strip().splitlines()[-1] == "[]"
 
 
 # --- Config guards (DEC-4) ----------------------------------------------------------------

@@ -112,14 +112,14 @@ Not reported as a replication. These settings are recorded so they can be checke
 
 Real data (2026-11-19): the splits manifest was `sha256:e8fdd0d5…` on macOS and `a206f565…` on Windows: same content, different line endings. Fixed on main (PR #9, `contracts.write_jsonl` now writes LF); with the `pilot` split added the manifest is `sha256:4001767e…` (rebuilt 2026-11-23; `dev.jsonl` unchanged byte for byte).
 
-### Status (2026-11-23)
+### Status (2026-11-27)
 
 | Step | Status |
 |---|---|
 | BM25 caches, five static index views | Done; metrics in §5 |
 | BM25 dev retrieved pools | Done; exported to `results/pilot/data/pools/retrieved/bm25/` (5 files, 300 queries each) |
 | Pilot tool list | v1: 424 tools from the BM25 pools, from `splits/pilot.jsonl` (identical to the `select_pilot` fallback used before HO-0) |
-| Qwen3 embeddings (`d0`, `dfull`; the other three views if time allows) | **Not run: compute.** See "Running the Qwen3 embeddings" below |
+| Qwen3 embeddings, all five static index views | **To run on NCSA Delta (WS-C).** See "Running the Qwen3 embeddings on a GPU" below |
 | Qwen3 dev pools, frozen oracle pool, pilot tool list v2, §7 table | After the embeddings, about 15 minutes |
 
 Pilot queries whose labeled tool is in the BM25 top 10 (from the exported pools): `d0` 11/30, `d0_func` 12/30, `d0_tags` 12/30, `d0_whenlim` 11/30, `dfull` 12/30.
@@ -134,22 +134,99 @@ odtr retrieval evaluate --retriever bm25 --view d0 --gold toolret   # per view
 odtr pools build-retrieved --split dev
 odtr pools pilot-tools                                   # -> results/pilot/pilot_tools.json (WS-A)
 odtr pools export                                        # retrieved pools only until the oracle exists
-# once the Qwen3 caches exist (data/cache/qwen3-emb/{d0,dfull}.parquet):
+# once the Qwen3 caches exist (data/cache/qwen3-emb/{view}.parquet, five views):
 odtr pools build-retrieved --split dev
 odtr pools build-oracle --split dev                      # freezes the oracle (Rule 2)
 odtr pools pilot-tools && odtr pools export && odtr pools report   # report -> §7
 ```
 
-### Running the Qwen3 embeddings (on any machine)
+### Running the Qwen3 embeddings on a GPU (NCSA Delta)
 
-The pools need only the ranking caches, `data/cache/qwen3-emb/{view}.parquet` (top 100 tools for each of 7,960 queries, about 6 MB each), not the embeddings. So anyone with a GPU can run this step and send the cache files back:
+All five static index views get Qwen3 rankings: `d0`, `d0_func`, `d0_tags`, `d0_whenlim`, `dfull`. The pools need only the ranking caches, `cache/qwen3-emb/{view}.parquet` (top 100 tools for each of 7,960 queries, about 6 MB each), not the embeddings. One person runs this step and sends the caches back to WS-B.
 
-1. Clone the repo at `main`, `uv sync --extra retrieval` (PyTorch with CUDA on an NVIDIA machine), set `ODTR_DATA_ROOT` in `.env`.
-2. Get the raw data (README, "Get the raw data"; or copy `data/raw/`), then `make data views`.
-3. `uv run odtr retrieval build --retriever qwen3-emb --view d0 --view dfull` (then `d0_func`, `d0_tags`, `d0_whenlim` if time allows). It prints progress and an estimate every 50 batches; the longest tools come first, so the first estimates are pessimistic.
-4. Send back `$ODTR_DATA_ROOT/cache/qwen3-emb/` (and, optionally, `indexes/qwen3-emb/*/source.json`, which records the view hash and settings used).
+**Settings: leave every setting as committed.** Precision fp32 (`configs/models.yaml`, the pinned setting); batch size 16, at most 16,384 padded tokens per batch, max sequence length 8192 (`configs/base.yaml`). In fp32 the 0.6B model's weights take 2.4 GB, so any Delta GPU holds it easily, and batching affects only speed. Keeping the committed values means each `indexes/qwen3-emb/{view}/source.json` records exactly the settings in the repo, which WS-B checks on receipt. Do not change precision to bf16: it was only a workaround for a 4 GB laptop card, and it would be a team decision.
 
-Estimates, not measured except the Mac: this Mac (M4, 16 GB), about 1.5–2.5 hours per view; a laptop RTX 3050 (4 GB), about 15–30 minutes per view in bf16. In fp32 the 0.6B model's weights take 2.4 GB, which leaves little room on a 4 GB card: there, set `precision: bf16` for `qwen3-embedding-0.6b` in `configs/models.yaml` (the stored weights are bf16, so they load exactly), and lower `max_batch_tokens` to 8192 if memory runs out. That precision change is a team decision and is recorded here if made.
+**No Java needed.** Pyserini (and the JVM) is imported only inside BM25 search; the dense path never loads it (`tests/test_retrieval.py::test_dense_path_never_loads_java`). Installing needs no JDK either: `uv.lock` has prebuilt Linux wheels for `pyjnius`, `faiss-cpu` and `torch`.
+
+**Access.** Delta is reached only by SSH, with a Duo approval at every connection. So the run is a batch job: one session to set up and `sbatch`, after which the job runs without anyone logged in, and one later session to collect a single archive. Each `ssh`, `scp` or `rsync` asks for Duo again, so bundle everything into one transfer.
+
+**Once, on the login node** (compute nodes may have no internet):
+
+```bash
+# uv, if `uv --version` fails: curl -LsSf https://astral.sh/uv/install.sh | sh
+export UV_CACHE_DIR=<project or scratch dir>/uv-cache   # torch + CUDA wheels are several GB
+git clone https://github.com/akshayrathod205/one-description-two-readers.git   # private: needs GitHub auth
+cd one-description-two-readers                          # at main
+uv sync --extra retrieval                               # Python 3.12 is fetched by uv if missing
+export ODTR_DATA_ROOT=$PWD/data                         # or a project/scratch directory;
+echo "ODTR_DATA_ROOT=$ODTR_DATA_ROOT" > .env           # export it again in each new session
+export HF_HOME=<project or scratch dir>/hf              # the home quota is small
+uv run python -c "from huggingface_hub import snapshot_download; \
+  snapshot_download('Qwen/Qwen3-Embedding-0.6B', revision='97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3')"
+```
+
+Then the data, either way:
+- rebuild it: raw data as in the README ("Get the raw data"), then `make data views`; or
+- copy WS-B's `data/processed/` (34 MB) and `data/views/` (64 MB). Either should give the same files; the hashes below check that.
+
+Check the inputs match WS-B's before running (first 12 hex digits of SHA-256):
+
+| File | SHA-256 |
+|---|---|
+| `processed/queries.parquet` | `6fc1bff5426b` |
+| `views/d0.parquet` | `7a9d4c06de59` |
+| `views/d0_func.parquet` | `23c4fd44b261` |
+| `views/d0_tags.parquet` | `8e41103c143c` |
+| `views/d0_whenlim.parquet` | `ddd5869b8121` |
+| `views/dfull.parquet` | `b65d6f80287c` |
+
+```bash
+cd "$ODTR_DATA_ROOT" && sha256sum processed/queries.parquet views/{d0,d0_func,d0_tags,d0_whenlim,dfull}.parquet | awk '{print substr($1, 1, 12), $2}'
+```
+
+**The job.** One command for all five views. The `#SBATCH` lines are a template: fill in the allocation and partition and check them against Delta's documentation. On a GPU node, the first thing to confirm is that torch sees the GPU; the `torch` 2.15 Linux wheels use CUDA 13, so the node's driver must support it.
+
+```bash
+#!/bin/bash
+#SBATCH --job-name=odtr-qwen3-emb
+#SBATCH --account=<allocation>
+#SBATCH --partition=<NVIDIA GPU partition>
+#SBATCH --nodes=1 --ntasks=1 --cpus-per-task=8 --gpus-per-node=1 --mem=32g
+#SBATCH --time=02:00:00
+#SBATCH --output=qwen3-emb-%j.log
+cd <repo>
+export HF_HOME=<same as above> UV_CACHE_DIR=<same as above> HF_HUB_OFFLINE=1
+uv run --extra retrieval python -c "import torch; assert torch.cuda.is_available(), 'no GPU'; print(torch.cuda.get_device_name(0), torch.version.cuda)"
+uv run --extra retrieval odtr retrieval build --retriever qwen3-emb \
+  --view d0 --view d0_func --view d0_tags --view d0_whenlim --view dfull
+```
+
+Use an NVIDIA partition: the torch wheels are CUDA builds and will not use AMD GPUs. The log should show `encoder: Qwen/Qwen3-Embedding-0.6B on cuda:0, fp32` once per view, then progress every 50 batches (longest tools first, so the first estimates are pessimistic), then `cache qwen3-emb/{view}: 7960 queries x top 100`. If it says `on cpu`, stop the job: it fell back to the CPU. The two-hour limit is a generous guess; on a data-center GPU each view should take minutes (not yet measured). For comparison, the M4 Mac (16 GB) needs about 1.5–2.5 hours per view. A job that stops partway can simply be resubmitted: views already finished have their document embeddings saved (`indexes/qwen3-emb/{view}/doc_embeddings.npy`), so only their queries are re-encoded; the interrupted view starts over.
+
+**Send back** to WS-B (`$ODTR_DATA_ROOT`-relative), about 30 MB in all:
+- `cache/qwen3-emb/{d0,d0_func,d0_tags,d0_whenlim,dfull}.parquet`;
+- `indexes/qwen3-emb/*/source.json` (required: it records the view hash, model and settings used);
+- the job log.
+
+Not the `doc_embeddings.npy` files (about 180 MB per view); they are not needed for the pools. One archive, fetched in one transfer (one Duo prompt):
+
+```bash
+# on Delta, after the job:
+cd "$ODTR_DATA_ROOT" && tar czf ~/qwen3-emb-out.tgz cache/qwen3-emb indexes/qwen3-emb/*/source.json \
+  -C <directory you ran sbatch from> qwen3-emb-<jobid>.log
+# on your own machine:
+scp <user>@<Delta login host>:qwen3-emb-out.tgz .
+```
+
+WS-B then runs on its own machine (no GPU needed), and opens a PR:
+
+```bash
+# copy the files into $ODTR_DATA_ROOT; compare each source.json view_sha256 with the table above
+odtr retrieval evaluate --retriever qwen3-emb --view d0 --gold toolret     # per view; metrics -> §5
+odtr pools build-retrieved --split dev                   # runs validate_cache on each cache
+odtr pools build-oracle --split dev                      # freezes the oracle (Rule 2)
+odtr pools pilot-tools && odtr pools export && odtr pools report   # v2 list to WS-A; report -> §7
+```
 
 ## 7. Oracle pools: gold-injection rate per category
 
