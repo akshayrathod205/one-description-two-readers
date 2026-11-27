@@ -196,6 +196,7 @@ cd "$ODTR_DATA_ROOT" && sha256sum processed/queries.parquet views/{d0,d0_func,d0
 #SBATCH --output=qwen3-emb-%j.log
 cd <repo>
 export HF_HOME=<same as above> UV_CACHE_DIR=<same as above> HF_HUB_OFFLINE=1
+export ODTR_DATA_ROOT=<same as above>               # odtr reads the variable, not .env
 uv run --extra retrieval python -c "import torch; assert torch.cuda.is_available(), 'no GPU'; print(torch.cuda.get_device_name(0), torch.version.cuda)"
 uv run --extra retrieval odtr retrieval build --retriever qwen3-emb \
   --view d0 --view d0_func --view d0_tags --view d0_whenlim --view dfull
