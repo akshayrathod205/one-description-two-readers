@@ -5,9 +5,9 @@ How to run the selector models and call them, for:
 - the FP3 pilot runs;
 - anyone debugging locally.
 
-**FP3 pilot:** local Ollama with 4-bit Qwen3. This is the Rule 6 exception: pilot only, never compared with FP4 runs.
+**Pilot and FP4 runs:** vLLM at full precision (bf16) on NCSA Delta (DEC-1): the `-vllm` entries in `configs/models.yaml`. Section 9 gets filled in after the first Delta session.
 
-**FP4:** vLLM on the external GPUs (DEC-1). That section gets filled in once access is approved.
+**Local development:** Ollama with 4-bit Qwen3 (sections 1–6). Fine for testing code; its results are never compared with Delta runs (Rule 6).
 
 ## 1. Install and pull (FP3)
 
@@ -68,6 +68,21 @@ On Ollama's OpenAI-compatible endpoint (checked 2026-11-18 on 0.19.0):
 
 The selector entries in `configs/models.yaml` carry `extra_body: {reasoning_effort: none}`, and the runner sends it with every call. On vLLM (FP4) the equivalent is `chat_template_kwargs: {enable_thinking: false}`.
 
+### Context window (checked 2026-11-26)
+
+Ollama serves every model with one context window, **4,096 tokens by default**, and **silently cuts longer prompts from the start**. That drops the system prompt, so the model chats instead of naming a tool. On the BM25 pilot pools, half the prompts are longer than 4,096 tokens (the largest seen: about 11,400), and every cut prompt failed to parse.
+
+Start Ollama with a larger window, matching `context_length` in the model's entry (16,384 for the Ollama entries):
+
+```bash
+OLLAMA_CONTEXT_LENGTH=16384 ollama serve
+# if Ollama runs as a system service instead:
+#   sudo systemctl edit ollama  ->  [Service]  Environment="OLLAMA_CONTEXT_LENGTH=16384"
+#   sudo systemctl restart ollama
+```
+
+The runner and `check-endpoint` refuse to start if Ollama's window is smaller than `context_length`, and any call whose prompt reaches the window is recorded as a failure (`PromptTooLongError`), never scored as an answer. A larger window needs more memory: on a 4 GB GPU, part of the model moves to the CPU and calls get slower.
+
 ## 5. Calling the endpoint from your own code (WS-A generation)
 
 Use the same settings as the selector, with your own prompt and `max_tokens`:
@@ -94,7 +109,7 @@ WS-A pins the generator in the `generator` group of `configs/models.yaml`, using
 
 ## 6. Running the pilot (Fri 20)
 
-Needs a 16 GB machine for Qwen3-8B. You also need the pilot inputs: WS-A's `pilot` split and views (HO-2, HO-3), WS-B's pools (HO-6 + HO-8) and WS-A's generated views (HO-7).
+The reported pilot runs on Delta (section 9). This section is the same block on a local machine, for testing: pass an Ollama entry with `--selector`. Needs a 16 GB machine for Qwen3-8B. You also need the pilot inputs: WS-A's `pilot` split and views (HO-2, HO-3), WS-B's pools (HO-6 + HO-8) and WS-A's generated views (HO-7).
 
 ```bash
 make data views                 # rebuild processed data, splits and static views locally
@@ -148,10 +163,12 @@ That's 60 calls. Record tokens per call from the run summaries for the FP4 cost 
 
 Real pilot cards are longer, especially `dfull`, so expect more. Qwen3-8B hasn't been measured yet: the WS-C laptop doesn't have the memory for it.
 
-## 9. FP4 backend (DEC-1)
+## 9. NCSA Delta (pilot and FP4, DEC-1)
 
-External GPUs, approval pending. To fill in once access is granted:
-- the GPU type;
-- how to launch vLLM there (and Slurm templates, if it uses Slurm);
-- the vLLM version;
-- bf16 entries pinned by Hugging Face commit in `configs/models.yaml`.
+Access is granted (Slurm, NCSA login with Duo). Done so far:
+- bf16 entries pinned by Hugging Face commit: `qwen3-1.7b-vllm`, `qwen3-8b-vllm` in `configs/models.yaml` (vLLM 0.33.0, context 32,768). The `pilot` block in `configs/matrix.yaml` uses them.
+
+To fill in after the first Delta session:
+- the account name, storage paths, and whether GPU nodes can reach the internet;
+- the job script: start vLLM on one A40 (`gpuA40x4`), wait until it answers, run `odtr selection run-block` against it, stop it;
+- how results come back (`rsync` from a laptop, or commit from Delta).

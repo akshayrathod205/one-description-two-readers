@@ -118,20 +118,20 @@ What waits until after FP3:
 
 **Sprint handoffs.** These use the same IDs as the register in §7, scoped down for FP3. Record them under Delivered as "HO-n (FP3 scope)"; the full version is still owed later.
 
-The due dates below are the original ones and have slipped; the aim is now everything by Mon 23, and compute-blocked work by November 30. Status as of Sat 21 (WS-0 keeps this column current; each owner's `docs/status/` file has the details).
+The due dates below are the original ones and have slipped; the aim was everything by Mon 23, with compute-blocked work by November 30. GPU jobs run on NCSA Delta, submitted by Akshay (DEC-1). Status as of Thu 26 (WS-0 keeps this column current; each owner's `docs/status/` file has the details).
 
-| Due | Handoff | From → to | FP3 scope | Status (Sat 21) |
+| Due | Handoff | From → to | FP3 scope | Status (Thu 26) |
 |---|---|---|---|---|
-| Wed 18 | HO-0 | WS-0 → all | contracts reviewed by all four, `pilot` split added, frozen | In PR from `ws-c/fp3-sprint`: `pilot` split and S-6 review. Needs sign-off from WS-A, WS-B and WS-D. "Frozen" means agreed for FP3; the hash freeze is HO-14 |
-| Wed 18 | HO-4 | WS-C → WS-A | local Ollama endpoint and `docs/serving.md` (used for generation) | In the same PR. Tested live on qwen3:1.7b |
-| Wed 18 | HO-2 | WS-A → all | processed data; `dev`, `test`, `api_subset`, and `pilot` splits | Code on main. `splits/pilot.jsonl` is written once HO-0 is on main |
+| Wed 18 | HO-0 | WS-0 → all | contracts reviewed by all four, `pilot` split added, frozen | Merged (PR #9): `pilot` split, S-6 review, LF line endings. "Frozen" means agreed for FP3; the hash freeze is HO-14 |
+| Wed 18 | HO-4 | WS-C → WS-A | local Ollama endpoint and `docs/serving.md` (used for generation) | Merged (PR #9). Delta vLLM entries in progress on `ws-c/integration-fixes` |
+| Wed 18 | HO-2 | WS-A → all | processed data; `dev`, `test`, `api_subset`, and `pilot` splits | On main; `make data` writes all four splits, `pilot` with 30 queries |
 | Thu 19 | HO-3 | WS-A → WS-B, WS-C | the six static views, whole catalog | On main |
-| Thu 19 | HO-5 | WS-C → all | runner working against Ollama; pilot run configs | In the HO-0/HO-4 PR |
-| Thu 19 | pilot tool list | WS-B → WS-A | IDs of the tools in the pilot queries' pools (BM25 first, dense when ready), so generation can start | v1 on main: `results/pilot/pilot_tools.json`, 424 tools from the BM25 pools. v2 adds the Qwen3 and oracle pools' tools |
-| Fri 20 | HO-6 + HO-8 | WS-B → WS-A, WS-C, WS-D | dev oracle pools (frozen) and dev retrieved pools for the static index views, committed to `results/pilot/`; no replication gate | Late. BM25 dev pools built locally; Qwen3 embeddings not run yet, and they also block the oracle (DEC-3) |
-| Fri 20 | HO-7 | WS-A → WS-C | `d0_queries` and `dcon` for the pilot tools, committed to `results/pilot/` | Late. Code ready; starts once HO-4 is on main |
-| Sat 21 | HO-9 | WS-C → WS-D | pilot records in `results/pilot/runs/` | Waiting on HO-6 + HO-8 and HO-7 |
-| Sat 21 | HO-13 | WS-D → all | `make analyze` on the pilot records, pilot tables, `docs/pilot.md` | Not started. Fallback: the bootstrap `make analyze`, which already runs on fixtures |
+| Thu 19 | HO-5 | WS-C → all | runner working against Ollama; pilot run configs | Merged (PR #9). End-to-end run on real data done 2026-11-26; two fixes (prompt cut-off, signature names) on `ws-c/integration-fixes` |
+| Thu 19 | pilot tool list | WS-B → WS-A | IDs of the tools in the pilot queries' pools (BM25 first, dense when ready), so generation can start | v1 on main (424 tools, BM25 pools). v2 after the Qwen3 and oracle pools |
+| Fri 20 | HO-6 + HO-8 | WS-B → WS-A, WS-C, WS-D | dev oracle pools (frozen) and dev retrieved pools for the static index views, committed to `results/pilot/`; no replication gate | BM25 part on main (5 dev pools). Qwen3 embeddings for all 5 views: Akshay runs them on Delta and sends WS-B the cache; WS-B then builds the Qwen3 pools and the oracle |
+| Fri 20 | HO-7 | WS-A → WS-C | `d0_queries` and `dcon` for the pilot tools, committed to `results/pilot/` | Not started. WS-A to connect `views generate` to the endpoint and read `pilot_tools.json`; Akshay then runs it on Delta |
+| Sat 21 | HO-9 | WS-C → WS-D | pilot records in `results/pilot/runs/` | Waiting on HO-6 + HO-8, HO-7 and the Delta job scripts |
+| Sat 21 | HO-13 | WS-D → all | `make analyze` on the pilot records, pilot tables, `docs/pilot.md` | Code merged (PRs #10–#12); works on the 2026-11-26 test records. Waiting on HO-9 |
 
 **Mon 23.** Everything is done by then if possible. Each owner lists what is done and what is still open; anything open because of compute is named as such and finished by November 30. Nothing is cut from the pilot. (This replaces the earlier Friday cutoff.)
 

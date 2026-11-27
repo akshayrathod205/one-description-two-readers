@@ -8,8 +8,8 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Status: decided (FP4 GPU access approval pending)
 - Owner: WS-C
 - Decision:
-  - **FP3 pilot:** local Ollama 0.19.0, with 4-bit (Q4_K_M) Qwen3-8B and Qwen3-1.7B (the Rule 6 exception). Pinned by tag and digest in `configs/models.yaml`.
-  - **FP4 reported runs:** the external GPUs arranged with the professor (2026-11-18). Approval takes a few days. Serving: vLLM, bf16, as planned.
+  - **Pilot and FP4 runs:** NCSA Delta, through the professor's ACCESS allocation (access granted by 2026-11-26). vLLM 0.33.0, bf16, Qwen3 pinned by Hugging Face commit (`qwen3-*-vllm` in `configs/models.yaml`). Running the pilot here too (changed 2026-11-26) removes the 4-bit Rule 6 exception, so pilot and FP4 numbers come from the same setup. Only Akshay can log in (NCSA Duo), so he submits every GPU job.
+  - **Local development:** Ollama 0.19.0 with 4-bit (Q4_K_M) Qwen3, pinned by tag and digest. Results from it are not reported.
   - GPU type, vLLM version, Slurm or not, and the Hugging Face commits are recorded in `docs/serving.md` and `configs/models.yaml` once access is granted.
 - Thinking off (PLAN.md Phase 6), checked 2026-11-18:
   - On Ollama's OpenAI-compatible endpoint, `reasoning_effort: "none"` disables Qwen3 thinking. `think: false` does not.
@@ -92,11 +92,11 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Owner: WS-C
 - Decision (implemented in `parse_output`, `src/odtr/selection.py`):
   1. Remove formatting around the answer: whitespace, quotes, backticks, `**`, and a leading "Tool name:" label (copied from our card template).
-  2. Match exactly against the candidate names. If none matches, use a case-insensitive match, but only if it is unique.
+  2. Match exactly against the candidate names. If none matches, use a case-insensitive match, but only if it is unique. Failing both, do the same two matches against the candidate names without a trailing call signature, e.g. `solve` for a candidate named `solve(x, y)`, again only if unique (added 2026-11-26: 562 catalog names carry a signature, and both Gemini and Qwen answered such tools with the bare name).
   3. Failing that, drop trailing sentence punctuation (`.,;:!`) and repeat step 2.
   - No substring or fuzzy matching. Anything else is a parse failure, scored incorrect and kept.
   - Used untuned for the FP3 pilot; fixed after the DEC-6 run and frozen at the freeze.
-- Why: the proposal in `PLAN.md` §5, plus steps for formatting a model adds around a correct name. Each added step only removes formatting; none chooses between candidates.
+- Why: the proposal in `PLAN.md` §5, plus steps for formatting a model adds around a correct name. Each added step only removes formatting or a signature the card shows; none chooses between candidates.
 - Date:
 
 ## DEC-10: Where raw traces live for FP4
@@ -119,7 +119,7 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Owner: team
 - Decision:
   - **Queries:** the `pilot` split, 30 dev queries (10 per category), one trial each.
-  - **Selectors:** Qwen3-8B and Qwen3-1.7B on local Ollama.
+  - **Selectors:** Qwen3-8B and Qwen3-1.7B, bf16 on vLLM on NCSA Delta (changed 2026-11-26 from 4-bit on local Ollama; see DEC-1).
   - **Retrievers:** BM25 and Qwen3-Embedding-0.6B.
   - **Conditions:** 22 runs per selector (`PLAN.md` Phase 9), plus a Gemini check of about 60 calls.
   - **Rule 8 pilot exception:** `d0_queries` and `dcon` cover only the pilot tools.

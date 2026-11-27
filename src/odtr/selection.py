@@ -75,6 +75,7 @@ POOL_SPLIT = {"dev": "dev", "test": "test", "api_subset": "test", "pilot": "dev"
 # Environment variables an endpoint entry falls back to (see .env.example).
 DEFAULT_BASE_URL_ENV = "BASE_URL"
 DEFAULT_API_KEY_ENV = "API_KEY"
+PREFLIGHT_MESSAGE = "Reply with OK."
 
 MOCK_SELECTOR = "mock"
 MOCK_BACKEND = "mock (no model; fixtures only)"
@@ -90,19 +91,28 @@ _WRAPPING = " \t\r\n`'\"*"
 # A leading label copied from the card template, e.g. "Tool name: get_weather".
 _LABEL = re.compile(r"^tool(\s*name)?\s*:\s*", re.IGNORECASE)
 _TRAILING_PUNCT = ".,;:!"
+# A trailing call signature that some catalog names carry, e.g. "solve(x, y)" (562 tools).
+_SIGNATURE = re.compile(r"\s*\(.*\)\s*$", re.DOTALL)
 
 
 def _clean(text: str) -> str:
     return _LABEL.sub("", text.strip(_WRAPPING)).strip(_WRAPPING)
 
 
+def _bare(name: str) -> str:
+    return _SIGNATURE.sub("", name)
+
+
 def _match(text: str, candidates: Sequence[tuple[str, str]]) -> tuple[str, str] | None:
-    exact = [(name, tid) for tid, name in candidates if name == text]
-    if len(exact) == 1:
-        return exact[0]
-    folded = [(name, tid) for tid, name in candidates if name.lower() == text.lower()]
-    if len(folded) == 1:
-        return folded[0]
+    """Exact, then unique case-insensitive, first on full names, then on names without their
+    call signature. Always returns the candidate's full name."""
+    for key in (str, _bare):
+        exact = [(name, tid) for tid, name in candidates if key(name) == text]
+        if len(exact) == 1:
+            return exact[0]
+        folded = [(name, tid) for tid, name in candidates if key(name).lower() == text.lower()]
+        if len(folded) == 1:
+            return folded[0]
     return None
 
 
@@ -111,7 +121,9 @@ def parse_output(raw: str, candidates: Sequence[tuple[str, str]]) -> tuple[str |
 
     1. Remove formatting around the answer: whitespace, quotes, backticks, `**`, and a leading
        "Tool name:" label.
-    2. Exact match on one candidate name; else a unique case-insensitive match.
+    2. Exact match on one candidate name; else a unique case-insensitive match. Failing both,
+       the same two matches against the names without a trailing call signature, so
+       "solve" matches the candidate "solve(x, y)" if no other candidate is also "solve".
     3. Failing that, drop trailing sentence punctuation (`.,;:!`) and repeat step 2.
 
     Nothing else is tried: no substring search, no fuzzy matching. Returns (parsed_name, tool_id),
@@ -147,6 +159,12 @@ def render_prompt_from_base(
 
 
 # --- Selector clients --------------------------------------------------------------------------
+
+
+class PromptTooLongError(RuntimeError):
+    """The prompt did not fit the model's context window with room for the answer. Some
+    backends (Ollama) cut such prompts from the start instead of refusing, which drops the
+    system prompt; the call becomes a failure record instead of a silently wrong answer."""
 
 
 @dataclass(frozen=True)
@@ -233,7 +251,9 @@ class OpenAISelector:
     - `model_id`: the name the endpoint expects (an Ollama tag, a Hugging Face repo ID, ...);
     - `base_url_env` / `api_key_env`: environment variables holding the endpoint and key
       (default `BASE_URL` / `API_KEY`). Keys live in `.env` only, never in the repo;
-    - `extra_body`: backend-specific request fields, e.g. how thinking is disabled.
+    - `extra_body`: backend-specific request fields, e.g. how thinking is disabled;
+    - `context_length`: the context window the backend serves, in tokens. A call whose prompt
+      plus `max_tokens` reaches it is recorded as a failure (`PromptTooLongError`).
     """
 
     def __init__(
@@ -261,6 +281,16 @@ class OpenAISelector:
         self.extra_body = dict(entry.get("extra_body") or {})
         self.temperature = temperature
         self.max_tokens = max_tokens
+        context_length = entry.get("context_length")
+        if not isinstance(context_length, int) or context_length <= max_tokens:
+            raise ConfigError(
+                f"models.yaml: {name}.context_length must be an integer above max_tokens "
+                f"({max_tokens}); got {context_length!r}"
+            )
+        self.context_length = context_length
+        self._is_ollama = entry["backend"] == "ollama"
+        self._base_url = base_url
+        self._http_client = http_client
         self._client = AsyncOpenAI(
             base_url=base_url,
             api_key=api_key,
@@ -283,6 +313,11 @@ class OpenAISelector:
             raise RuntimeError("backend returned no choices")
         if resp.usage is None:
             raise RuntimeError("backend returned no token usage")
+        if resp.usage.prompt_tokens + self.max_tokens >= self.context_length:
+            raise PromptTooLongError(
+                f"prompt is {resp.usage.prompt_tokens} tokens; with max_tokens {self.max_tokens} "
+                f"it reaches context_length {self.context_length}, so the backend may have cut it"
+            )
         choice = resp.choices[0]
         return Completion(
             raw_output=choice.message.content or "",
@@ -292,8 +327,50 @@ class OpenAISelector:
             finish_reason=choice.finish_reason,
         )
 
+    async def preflight(self) -> None:
+        """Ollama serves every model with one context window (`OLLAMA_CONTEXT_LENGTH`, default
+        4096) and silently cuts longer prompts. Refuse to start unless the loaded model's window
+        is at least this entry's `context_length`. Other backends refuse long prompts with an
+        error, so they need no check."""
+        if not self._is_ollama:
+            return
+        import httpx2
+
+        # Load the model, so /api/ps reports it.
+        await self._client.chat.completions.create(
+            model=self.model_id,
+            messages=[{"role": "user", "content": PREFLIGHT_MESSAGE}],
+            max_tokens=1,
+            extra_body=self.extra_body or None,
+        )
+        root = self._base_url.rstrip("/").removesuffix("/v1")
+        client = self._http_client or httpx2.AsyncClient(timeout=30)
+        try:
+            resp = await client.get(f"{root}/api/ps")
+            resp.raise_for_status()
+            loaded = {m.get("model"): m for m in resp.json().get("models", [])}
+        finally:
+            if self._http_client is None:
+                await client.aclose()
+        served = (loaded.get(self.model_id) or {}).get("context_length")
+        if not isinstance(served, int):
+            raise ConfigError(f"could not read the context window of {self.model_id} from {root}")
+        if served < self.context_length:
+            raise ConfigError(
+                f"Ollama serves {self.model_id} with a {served}-token context window, but "
+                f"models.yaml sets context_length {self.context_length}: longer prompts would be "
+                f"cut silently. Restart Ollama with OLLAMA_CONTEXT_LENGTH={self.context_length} "
+                "(docs/serving.md section 4)."
+            )
+
     async def aclose(self) -> None:
         await self._client.close()
+
+
+async def _preflight(selector: Selector) -> None:
+    check = getattr(selector, "preflight", None)
+    if check is not None:
+        await check()
 
 
 def model_entry(name: str) -> dict[str, Any]:
@@ -449,6 +526,7 @@ async def run_async(
         raise ValueError(f"selector {selector.name!r} does not match config {cfg.run.selector!r}")
 
     try:
+        await _preflight(selector)
         return await _execute(
             cfg, root, inputs, queries, pools, views, selector, runs_dir, trial_id, limit,
             concurrency,
@@ -742,6 +820,7 @@ async def check_endpoint(selector_name: str, base: dict[str, Any]) -> list[dict[
     candidates = [(c.tool_id, c.name) for c in cards]
     results = []
     try:
+        await _preflight(selector)
         for i, (query, expected) in enumerate(_CHECK_QUERIES):
             system, user = render_prompt_from_base(base, query, cards)
             t0 = time.perf_counter()

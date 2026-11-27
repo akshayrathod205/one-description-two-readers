@@ -29,6 +29,7 @@ from odtr.contracts import (
     write_parquet,
 )
 from odtr.selection import (
+    PREFLIGHT_MESSAGE,
     Completion,
     MockSelector,
     OpenAISelector,
@@ -88,6 +89,37 @@ def test_parser_keeps_a_name_that_ends_in_punctuation():
     assert parse_output("v2.", [("a", "v2."), ("b", "v2")]) == ("v2.", "a")
 
 
+SIGNED = [
+    ("t1", "rationalize_denominator_general(num_sqrt1, num_sqrt2, den_sqrt1, den_sqrt2)"),
+    ("t2", "SQRT"),
+    ("t3", "find_recursive_sqrt_constant(constant)"),
+]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("rationalize_denominator_general", "t1"),  # the name without its call signature
+        ("`rationalize_denominator_general`.", "t1"),  # with formatting around it
+        ("Find_Recursive_Sqrt_Constant", "t3"),  # case-insensitive, still unique
+        (SIGNED[0][1], "t1"),  # the full name still matches exactly
+        ("rationalize_denominator", None),  # still no prefix or substring matching
+    ],
+)
+def test_parser_matches_names_without_their_call_signature(raw, expected):
+    assert parse_output(raw, SIGNED)[1] == expected
+
+
+def test_parser_full_names_win_over_signature_stripped_names():
+    cands = [("a", "solve(x)"), ("b", "solve")]
+    assert parse_output("solve", cands) == ("solve", "b")
+
+
+def test_parser_refuses_an_ambiguous_signature_stripped_name():
+    cands = [("a", "solve(x)"), ("b", "solve(x, y)")]
+    assert parse_output("solve", cands) == (None, None)
+
+
 # --- OpenAI-compatible client --------------------------------------------------------------
 
 ENTRY = {
@@ -96,7 +128,17 @@ ENTRY = {
     "backend": "ollama",
     "backend_version": "0.19.0",
     "precision": "Q4_K_M",
+    "context_length": 16384,
     "extra_body": {"reasoning_effort": "none"},
+}
+VLLM_ENTRY = {
+    "model_id": "Qwen/Qwen3-1.7B",
+    "revision": "0" * 40,
+    "backend": "vllm",
+    "backend_version": "0.33.0",
+    "precision": "bf16",
+    "context_length": 32768,
+    "extra_body": {"chat_template_kwargs": {"enable_thinking": False}},
 }
 
 
@@ -125,17 +167,29 @@ def _first_card_name(request) -> str:
 
 class FakeEndpoint:
     """An OpenAI-compatible server in-process. Answers with the first card's name, or with
-    `status` errors. Records every request body."""
+    `status` errors. Records every selection request body; Ollama preflight traffic (the
+    warm-up call and `GET /api/ps`, which reports `served_context`) is kept apart."""
 
-    def __init__(self, status: int = 200):
+    def __init__(self, status: int = 200, served_context: int = 16384, prompt_tokens: int = 50):
         self.status = status
+        self.served_context = served_context
+        self.prompt_tokens = prompt_tokens
         self.requests: list[dict] = []
+        self.warmups: list[dict] = []
 
     def __call__(self, request):
-        self.requests.append(json.loads(request.content))
+        if request.method == "GET" and request.url.path == "/api/ps":
+            model = {"model": ENTRY["model_id"], "context_length": self.served_context}
+            return httpx2.Response(200, json={"models": [model]})
+        body = json.loads(request.content)
+        if body["messages"][-1]["content"] == PREFLIGHT_MESSAGE:
+            self.warmups.append(body)
+            return httpx2.Response(200, json=_chat_response("OK", completion_tokens=1))
+        self.requests.append(body)
         if self.status != 200:
             return httpx2.Response(self.status, json={"error": {"message": "boom"}})
-        return httpx2.Response(200, json=_chat_response(f"`{_first_card_name(request)}`"))
+        content = f"`{_first_card_name(request)}`"
+        return httpx2.Response(200, json=_chat_response(content, prompt_tokens=self.prompt_tokens))
 
     def client(self):
         return httpx2.AsyncClient(transport=httpx2.MockTransport(self))
@@ -229,9 +283,54 @@ def test_client_reads_endpoint_and_key_from_named_env_vars(monkeypatch):
 
 def test_models_yaml_selectors_are_pinned_with_thinking_off():
     selectors = load_models()["selectors"]
-    assert {"qwen3-1.7b", "qwen3-8b"} <= set(selectors)
+    assert {"qwen3-1.7b", "qwen3-8b", "qwen3-1.7b-vllm", "qwen3-8b-vllm"} <= set(selectors)
+    off = {
+        "ollama": {"reasoning_effort": "none"},
+        "vllm": {"chat_template_kwargs": {"enable_thinking": False}},
+    }
     for entry in selectors.values():
-        assert entry["extra_body"] == {"reasoning_effort": "none"}
+        assert entry["extra_body"] == off[entry["backend"]]
+        assert entry["context_length"] > load_base()["selection"]["max_tokens"]
+    for name in ("qwen3-1.7b-vllm", "qwen3-8b-vllm"):
+        assert selectors[name]["precision"] == "bf16" and len(selectors[name]["revision"]) == 40
+
+
+def test_every_model_entry_needs_a_context_length(monkeypatch):
+    monkeypatch.setenv("BASE_URL", "http://fake/v1")
+    entry = {k: v for k, v in ENTRY.items() if k != "context_length"}
+    with pytest.raises(ConfigError, match="context_length"):
+        OpenAISelector("qwen3-1.7b", entry, temperature=0, max_tokens=64)
+
+
+def test_a_prompt_that_fills_the_context_becomes_a_failure_record(
+    fixture_data_root, tmp_path, monkeypatch
+):
+    # Ollama cuts an over-long prompt to its window, so the reported size sits at the limit.
+    endpoint = FakeEndpoint(prompt_tokens=ENTRY["context_length"])
+    cfg = tmp_path / "run.yaml"
+    cfg.write_text("prompt_view: d0\npool_type: oracle\nselector: qwen3-1.7b\nsplit: dev\n")
+    run_dir = run(cfg, tmp_path / "runs", selector=_selector(endpoint, monkeypatch))
+    records = read_jsonl(run_dir / "records.jsonl", RunRecord)
+    assert records and all(r.error is not None for r in records)
+    assert all(r.error.type == "PromptTooLongError" and r.raw_output is None for r in records)
+
+
+def test_runner_refuses_ollama_with_a_smaller_context_window(
+    fixture_data_root, tmp_path, monkeypatch
+):
+    endpoint = FakeEndpoint(served_context=4096)  # Ollama's default
+    cfg = tmp_path / "run.yaml"
+    cfg.write_text("prompt_view: d0\npool_type: oracle\nselector: qwen3-1.7b\nsplit: dev\n")
+    with pytest.raises(ConfigError, match="OLLAMA_CONTEXT_LENGTH=16384"):
+        run(cfg, tmp_path / "runs", selector=_selector(endpoint, monkeypatch))
+    assert endpoint.requests == []  # no selection call was made
+
+
+def test_preflight_is_ollama_only(monkeypatch):
+    endpoint = FakeEndpoint(served_context=4096)
+    selector = _selector(endpoint, monkeypatch, name="qwen3-1.7b-vllm", entry=VLLM_ENTRY)
+    asyncio.run(selector.preflight())
+    assert endpoint.warmups == [] and endpoint.requests == []
 
 
 # --- Runner ----------------------------------------------------------------------------------
@@ -252,6 +351,7 @@ def test_runner_through_the_real_client(fixture_data_root, tmp_path, monkeypatch
         assert r.parsed_tool_id == r.candidates[0]  # the fake names the first card
         assert (r.prompt_tokens, r.completion_tokens) == (50, 3)
     assert len(endpoint.requests) == len(records)
+    assert len(endpoint.warmups) == 1  # the Ollama preflight
 
 
 def test_endpoint_errors_become_failure_records(fixture_data_root, tmp_path, monkeypatch):
@@ -350,7 +450,7 @@ def test_missing_split_file_is_reported(fixture_data_root, tmp_path):
 def test_pilot_block_is_22_runs_per_selector():
     runs = expand_block("pilot")
     per_selector = Counter(r["selector"] for r in runs)
-    assert per_selector == {"qwen3-8b": 22, "qwen3-1.7b": 22}
+    assert per_selector == {"qwen3-8b-vllm": 22, "qwen3-1.7b-vllm": 22}
     kinds = Counter(
         "oracle"
         if r["pool_type"] == "oracle"
@@ -358,7 +458,7 @@ def test_pilot_block_is_22_runs_per_selector():
         if r["index_view"] == r["prompt_view"]
         else "split"
         for r in runs
-        if r["selector"] == "qwen3-1.7b"
+        if r["selector"] == "qwen3-1.7b-vllm"
     )
     assert kinds == {"unified": 10, "oracle": 8, "split": 4}
     assert all(r["split"] == "pilot" for r in runs)
@@ -371,7 +471,7 @@ def test_pilot_api_block_is_the_gemini_check():
 
 
 def test_expand_filters_by_selector():
-    assert len(expand_block("pilot", selector="qwen3-1.7b")) == 22
+    assert len(expand_block("pilot", selector="qwen3-1.7b-vllm")) == 22
     with pytest.raises(ConfigError, match="no selector"):
         expand_block("pilot", selector="gemini")
 
@@ -439,14 +539,14 @@ def test_finish_reason_is_recorded(fixture_data_root, tmp_path, monkeypatch):
 
     monkeypatch.setenv("BASE_URL", "http://fake/v1")
     selector = OpenAISelector(
-        "qwen3-1.7b",
-        ENTRY,
+        "qwen3-1.7b-vllm",
+        VLLM_ENTRY,
         temperature=0,
         max_tokens=64,
         http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
     )
     cfg = tmp_path / "run.yaml"
-    cfg.write_text("prompt_view: d0\npool_type: oracle\nselector: qwen3-1.7b\nsplit: dev\n")
+    cfg.write_text("prompt_view: d0\npool_type: oracle\nselector: qwen3-1.7b-vllm\nsplit: dev\n")
     run_dir = run(cfg, tmp_path / "runs", selector=selector)
     records = read_jsonl(run_dir / "records.jsonl", RunRecord)
     assert all(r.finish_reason == "length" and r.parse_failure for r in records)
