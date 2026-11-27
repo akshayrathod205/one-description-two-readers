@@ -103,5 +103,30 @@ embedders:
     backend_version: 6.3.0
     precision: fp32
 
-# WS-A: generator for d0_queries, dcon, d_errfb (DEC-5).
-generator: {}
+# WS-A: generator for d0_queries, dcon, d_errfb (DEC-5). Same fields and conventions as the
+# selectors above, read by odtr.views (OpenAIGenerator): context_length, base_url_env /
+# api_key_env (default BASE_URL / API_KEY), extra_body (thinking off). Called with temperature 0
+# and max_tokens from configs/base.yaml views.generation, no retries.
+# qwen3-8b-vllm: Delta, bf16 (DEC-1). Revision b968826d... is the Hugging Face "sha" of
+#   https://huggingface.co/api/models/Qwen/Qwen3-8B, read 2026-11-27 (same as the selector).
+# qwen3-8b: local Ollama, 4-bit (development and dry runs only, Rule 6).
+generator:
+  qwen3-8b-vllm:
+    model_id: Qwen/Qwen3-8B
+    revision: b968826d9c46dd6066d109eabc6255188de91218
+    backend: vllm
+    backend_version: 0.33.0
+    precision: bf16
+    context_length: 32768
+    extra_body:
+      chat_template_kwargs:
+        enable_thinking: false
+  qwen3-8b:
+    model_id: qwen3:8b
+    snapshot: qwen3:8b@sha256:500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41
+    backend: ollama
+    backend_version: 0.19.0
+    precision: Q4_K_M
+    context_length: 16384
+    extra_body:
+      reasoning_effort: none

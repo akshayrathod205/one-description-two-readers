@@ -47,8 +47,10 @@ views:
     match_view: dfull
     key: padding
     filler: "This sentence is filler and carries no information."
-  # Phase 3b (DEC-5 picks the generator; models.yaml pins it).
+  # Phase 3b. DEC-5 picks the generator; its pin is in the `generator` group of models.yaml.
+  # `odtr views generate --generator <key>` overrides it (e.g. qwen3-8b for local Ollama).
   generation:
+    generator: qwen3-8b-vllm
     n_example_queries: 5
     example_queries_key: example_queries
     # dcon keeps the tool's name and these parameter keys from d0 (only descriptions change).

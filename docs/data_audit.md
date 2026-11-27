@@ -249,6 +249,65 @@ Words per tool (whitespace-separated, `ViewRow.n_words`):
 | `d0_pad.parquet` | `40dffaeeb8cd9fdda11b8e1c2c384853dc8b1f336a455826a24d2b392a48d6ba` |
 
 ## 9. Generated samples
-Not started: generation waits for WS-C's endpoint (HO-4) and WS-B's pilot tool list.
-- The generation code and the prompts (`prompts/gen_example_queries.txt`, `prompts/gen_dcon.txt`) are ready, and have been tested against a mock client.
-- A mock dry run on 50 real tools worked end to end.
+Waiting for the generation run on Delta (§10).
+- The code is ready and tested against a fake OpenAI-compatible endpoint, and a mock run on all 424 pilot tools worked.
+- When the outputs are back, paste `uv run odtr views samples --view d0_queries` and `uv run odtr views samples --view dcon` here. Each prints 30 seeded random tools with an empty "OK?" column.
+- Review each sample, then fill in the column and a short verdict per view.
+
+## 10. Running generation (runbook)
+
+Generation writes `d0_queries` and `dcon` for the tools in a list, with the pinned generator (DEC-5). One call per tool per view.
+
+**What the machine needs**
+- The repo, synced with `uv sync`.
+- `$ODTR_DATA_ROOT` holding `processed/` and `splits/`, built with `make data` (README, "Get the raw data").
+  - The splits must include `pilot.jsonl`. If `splits/` was built before `pilot` was in the contract, delete `splits/` and run `make data` again; dev, test, and api_subset come out the same.
+  - Generation reads `processed/tools.parquet` for the tool documents, and every split for the Rule 3 check.
+- An OpenAI-compatible endpoint serving the pinned model, given by `BASE_URL` (and `API_KEY`, which local servers ignore).
+
+**On Delta (vLLM, bf16), the pilot run**
+
+Start the server on a GPU node, exactly as pinned in `configs/models.yaml`:
+
+```bash
+vllm serve Qwen/Qwen3-8B --revision b968826d9c46dd6066d109eabc6255188de91218 --dtype bfloat16 --max-model-len 32768
+```
+
+Then, in the repo on the same node:
+
+```bash
+export ODTR_DATA_ROOT=/path/to/odtr-data
+export BASE_URL=http://localhost:8000/v1 API_KEY=unused
+uv run odtr views generate --view d0_queries --tool-ids results/pilot/pilot_tools.json --concurrency 16
+uv run odtr views generate --view dcon       --tool-ids results/pilot/pilot_tools.json --concurrency 16
+uv run odtr views export   --view d0_queries --tool-ids results/pilot/pilot_tools.json
+uv run odtr views export   --view dcon       --tool-ids results/pilot/pilot_tools.json
+```
+
+- **The generator** defaults to `qwen3-8b-vllm` (`configs/base.yaml`, `views.generation.generator`). The first line printed names the model and revision; check them.
+- **`generate`** prints `{called, skipped, ok, failed}` and writes:
+  - `$ODTR_DATA_ROOT/views/{view}.parquet`;
+  - the log, `$ODTR_DATA_ROOT/views/logs/{view}.jsonl`, with the prompt, raw output, generator revision, tokens, latency, and any error for every tool.
+- **It stops itself** (`GenerationAbort`) if the model produces thinking, or if 5 calls in a row raise, for example because the server is down.
+- **Failed tools are not called again by default** (no retries). If a few failed (see the `error` field in the log), decide whether to rerun them with `--retry-failed`, and say so in the report.
+- **A stopped run resumes:** run the same command again. Tools already in the log are skipped.
+- **`export`** refuses unless every listed tool has text. It copies the files for committing:
+  - `results/pilot/data/views/{view}.parquet` (what `make pilot-inputs` copies into `$ODTR_DATA_ROOT/views/`);
+  - `results/pilot/logs/views/{view}.jsonl`.
+  - It prints both SHA-256s.
+- **Send back** the four files under `results/pilot/` (commit them on a branch, or copy them), with the printed hashes.
+
+**Topping up for a longer tool list** (WS-B's v2): run the same four commands with the new list. Only tools not yet in the log are called, and `export` writes the complete files again.
+
+**Locally (Ollama, 4-bit), for a dry run only**
+
+```bash
+export BASE_URL=http://localhost:11434/v1 API_KEY=unused
+uv run odtr views generate --view dcon --tool-ids results/pilot/pilot_tools.json --generator qwen3-8b
+```
+
+Ollama must serve a context window of at least 16,384 tokens (`OLLAMA_CONTEXT_LENGTH`, `docs/serving.md` §4). Don't export local output as pilot views (Rule 6).
+
+**Without a model:** add `--mock`. Fake text goes to `$ODTR_DATA_ROOT/views/_mock/`, never to a real view file.
+
+**After the outputs are in `results/pilot/`:** run `make pilot-inputs`, then `uv run odtr views check`. Rule 8 passes, with the pilot exception, and coverage shows the listed tools.
