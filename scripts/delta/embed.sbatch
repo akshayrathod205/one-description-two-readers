@@ -1,7 +1,8 @@
 #!/bin/bash
-# WS-B's Qwen3-Embedding-0.6B rankings for the five static index views (docs/replication.md
-# section 6), on one A40. Submit with `bash scripts/delta/submit.sh embed`, which checks first.
-# Resumable: views whose document embeddings exist are not re-embedded.
+# WS-B's Qwen3-Embedding-0.6B rankings (docs/replication.md section 6) on one A40, for the views
+# in VIEWS (default: all five static index views). `bash scripts/delta/submit.sh embed` checks
+# first and submits one 1-hour job per view still missing: short jobs start sooner (Slurm
+# backfill) and run in parallel. Each view writes only its own files. Resumable.
 #SBATCH --job-name=odtr-embed
 #SBATCH --account=bjff-delta-gpu
 #SBATCH --partition=gpuA40x4
@@ -9,10 +10,11 @@
 #SBATCH --time=02:00:00
 #SBATCH --output=/work/hdd/bjff/%u/odtr/logs/%x-%j.log
 set -euo pipefail
+VIEWS="${VIEWS:-d0 d0_func d0_tags d0_whenlim dfull}"
 source "$SLURM_SUBMIT_DIR/scripts/delta/env.sh"
 cd "$ODTR_REPO"
 export HF_HUB_OFFLINE=1   # use the pinned snapshot downloaded by setup.sh
-echo "job $SLURM_JOB_ID on $(hostname), $(date -Is)"
+echo "job $SLURM_JOB_ID on $(hostname), $(date -Is): views $VIEWS"
 
 # Stop within seconds, before loading anything, if the inputs are wrong or the GPU is missing.
 odtr_check data
@@ -21,12 +23,14 @@ odtr_run python -c "import torch; assert torch.cuda.is_available(), 'no GPU visi
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 
 # The log should show `encoder: Qwen/Qwen3-Embedding-0.6B on cuda:0, fp32` for each view.
-odtr_run odtr retrieval build --retriever qwen3-emb \
-  --view d0 --view d0_func --view d0_tags --view d0_whenlim --view dfull
+view_args=()
+for v in $VIEWS; do view_args+=(--view "$v"); done
+odtr_run odtr retrieval build --retriever qwen3-emb "${view_args[@]}"
 
-# One archive for WS-B (about 30 MB): ranking caches, source.json files, this log.
+# One archive per job for WS-B (about 6 MB per view): ranking caches, source.json, this log.
 cd "$ODTR_DATA_ROOT"
-OUT="$ODTR_OUT/qwen3-emb-$SLURM_JOB_ID.tgz"
-tar czf "$OUT" cache/qwen3-emb indexes/qwen3-emb/*/source.json \
-  -C "$ODTR_LOGS" "odtr-embed-$SLURM_JOB_ID.log"
+files=()
+for v in $VIEWS; do files+=("cache/qwen3-emb/$v.parquet" "indexes/qwen3-emb/$v/source.json"); done
+OUT="$ODTR_OUT/qwen3-emb-${VIEWS// /+}-$SLURM_JOB_ID.tgz"
+tar czf "$OUT" "${files[@]}" -C "$ODTR_LOGS" "$SLURM_JOB_NAME-$SLURM_JOB_ID.log"
 echo "done $(date -Is): $OUT ($(du -h "$OUT" | cut -f1))"
