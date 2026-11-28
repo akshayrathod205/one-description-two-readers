@@ -7,7 +7,7 @@
 #SBATCH --job-name=odtr-pilot
 #SBATCH --account=bjff-delta-gpu
 #SBATCH --partition=gpuA40x4
-#SBATCH --nodes=1 --ntasks=1 --cpus-per-task=8 --gpus-per-node=1 --mem=64g
+#SBATCH --nodes=1 --ntasks=1 --cpus-per-task=8 --gpus-per-node=1 --mem=48g
 #SBATCH --time=02:00:00
 #SBATCH --output=/work/hdd/bjff/%u/odtr/logs/%x-%j.log
 set -euo pipefail
