@@ -28,11 +28,21 @@ from odtr.config import load_base
 from odtr.retrieval import retriever_settings
 s = retriever_settings('qwen3-emb', load_base())
 print('torch', torch.__version__, 'CUDA build', torch.version.cuda, '| qwen3-emb:', s['type'])"
-check "vllm version" bash -c '
-eval "$(uv run --no-sync python scripts/delta/check.py model-info qwen3-8b-vllm)"
-got=$("$VLLM_ENV/bin/python" -c "import vllm; print(vllm.__version__)") || exit 1
-echo "vllm $got (models.yaml: $BACKEND_VERSION)"; [ "$got" = "$BACKEND_VERSION" ] &&
-"$VLLM_ENV/bin/vllm" serve --help >/dev/null && echo "vllm serve: ok"'
+# vLLM can't start without a GPU (it fails with "Failed to infer device type" on a login node),
+# so this checks the install and times the import; the first pilot job is the real test.
+vllm_check() {
+  eval "$(odtr_check model-info qwen3-8b-vllm)"
+  local got site
+  got=$(vllm_version) || return 1
+  echo "vllm $got (models.yaml: $BACKEND_VERSION)"
+  [ "$got" = "$BACKEND_VERSION" ] || return 1
+  site=$("$VLLM_ENV/bin/python" -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
+  ls "$site"/vllm/_C*.so || { echo "vLLM's compiled kernels are missing"; return 1; }
+  local start=$SECONDS
+  "$VLLM_ENV/bin/python" -c "import vllm" || return 1
+  echo "import vllm: $((SECONDS - start)) s (a GPU job pays this before vLLM starts)"
+}
+check "vllm install" vllm_check
 
 # The pilot inputs the jobs copy (pools from WS-B, generated views once exported).
 check "pilot inputs" bash -c 'cp -R results/pilot/data/. "$ODTR_DATA_ROOT/" && ls -R "$ODTR_DATA_ROOT/pools" | head -20'
