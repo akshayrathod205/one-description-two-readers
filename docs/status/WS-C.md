@@ -7,7 +7,9 @@ Last updated: 2026-11-28 by Akshay (Claude Code session)
 - **HO-5 (FP3 scope)**, merged in PR #9: the OpenAI-compatible client, the DEC-9 parser, the async runner (resume, `pilot` split, Rule 8 check), `configs/matrix.yaml` with the `pilot` and `pilot_api` blocks, and the commands `run`, `expand`, `run-block`, `check-endpoint`.
 
 ## In progress
-Branch `ws-c/delta-jobs` (2026-11-28): the Delta job scripts.
+- **First dry run on Delta (2026-11-28):** 12 of 13 checks passed (tests, data hashes, models, embedding imports, plans, mock pilot runs, mock generation). vLLM: installed with its compiled kernels (`_C_stable_libtorch.abi3.so`), but importing it from `/work/hdd` took about 14 minutes, and `vllm serve --help` can't run without a GPU. Fix on `ws-c/delta-jobs` (second PR): both Python environments on `/work/nvme/bjff/$USER/odtr`, vLLM's version read from its metadata, and a dry-run check that times the import. Next: rerun `setup.sh` and `dryrun.sh`; then the 1.7B pilot job as the first real vLLM test.
+
+Delta job scripts, merged in PR #18 (2026-11-28):
 - `scripts/delta/`:
   - `env.sh`: paths under `/work/hdd/bjff/$USER/odtr`;
   - `setup.sh`: uv, the project environment, a separate vLLM 0.33.0 environment (it pins torch 2.14; the project uses 2.15), the three models at their pinned revisions, the data hash check;

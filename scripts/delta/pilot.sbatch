@@ -21,7 +21,7 @@ eval "$(odtr_check model-info "$SELECTOR")"
 
 # --- Checks before vLLM starts (seconds) ---------------------------------------------------
 odtr_check models-cached "$SELECTOR"
-got=$("$VLLM_ENV/bin/python" -c "import vllm; print(vllm.__version__)")
+got=$(vllm_version)
 [ "$got" = "$BACKEND_VERSION" ] || { echo "vllm $got, models.yaml pins $BACKEND_VERSION: stopping"; exit 1; }
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 cp -R results/pilot/data/. "$ODTR_DATA_ROOT/"   # = make pilot-inputs
