@@ -35,6 +35,7 @@ from odtr.selection import (
     OpenAISelector,
     expand_block,
     parse_output,
+    plan_block,
     run,
     run_block,
     run_config_name,
@@ -506,6 +507,46 @@ def test_run_block_records_failures_and_continues(fixture_data_root, tmp_path):
     # Rerunning is a no-op for complete runs (resume).
     again = run_block("fx", "mock", runs, matrix_path=matrix)
     assert [r["status"] for r in again["runs"]] == [r["status"] for r in report["runs"]]
+
+
+def test_plan_says_what_a_block_would_do_without_a_model(fixture_data_root, tmp_path):
+    matrix = tmp_path / "matrix.yaml"
+    block = {
+        "split": "dev",
+        "selectors": ["mock"],
+        "unified": {"retrievers": ["overlap", "missing"], "views": ["d0"]},
+        "oracle": {"views": ["d0", "dfull", "dcon"]},
+    }
+    matrix.write_text(yaml.safe_dump({"blocks": {"fx": block}}))
+    (fixture_data_root / "views" / "dcon.parquet").unlink()  # not generated yet
+    runs = tmp_path / "runs"
+    n_dev = len((fixture_data_root / "splits" / "dev.jsonl").read_text().splitlines())
+
+    def status(**kw):
+        return {p["condition_id"]: p["status"] for p in plan_block("fx", "mock", runs, **kw,
+                                                                   matrix_path=matrix)}  # fmt: skip
+
+    before = plan_block("fx", "mock", runs, matrix_path=matrix)
+    assert {p["condition_id"]: (p["status"], p["calls"]) for p in before} == {
+        "unified/d0/overlap": ("ready", n_dev),
+        "unified/d0/missing": ("blocked", 0),
+        "oracle/d0": ("ready", n_dev),
+        "oracle/dfull": ("ready", n_dev),
+        "oracle/dcon": ("blocked", 0),
+    }
+    assert "pool file not found" in next(
+        p["reason"] for p in before if "missing" in p["condition_id"]
+    )
+    # A view the same job generates first is not a reason to skip the job; a missing pool is.
+    assert status(will_generate=["dcon"])["oracle/dcon"] == "after-generation"
+    run_block("fx", "mock", runs, matrix_path=matrix)
+    assert status() == {
+        "unified/d0/overlap": "done",
+        "unified/d0/missing": "blocked",
+        "oracle/d0": "done",
+        "oracle/dfull": "done",
+        "oracle/dcon": "blocked",
+    }
 
 
 # --- S-6 additions: prompt hashes, git_dirty, finish_reason --------------------------------

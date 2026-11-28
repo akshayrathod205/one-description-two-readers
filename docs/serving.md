@@ -5,7 +5,7 @@ How to run the selector models and call them, for:
 - the FP3 pilot runs;
 - anyone debugging locally.
 
-**Pilot and FP4 runs:** vLLM at full precision (bf16) on NCSA Delta (DEC-1): the `-vllm` entries in `configs/models.yaml`. Section 9 gets filled in after the first Delta session.
+**Pilot and FP4 runs:** vLLM at full precision (bf16) on NCSA Delta (DEC-1): the `-vllm` entries in `configs/models.yaml`, run with the scripts in `scripts/delta/` (section 9).
 
 **Local development:** Ollama with 4-bit Qwen3 (sections 1–6). Fine for testing code; its results are never compared with Delta runs (Rule 6).
 
@@ -165,10 +165,45 @@ Real pilot cards are longer, especially `dfull`, so expect more. Qwen3-8B hasn't
 
 ## 9. NCSA Delta (pilot and FP4, DEC-1)
 
-Access is granted (Slurm, NCSA login with Duo). Done so far:
-- bf16 entries pinned by Hugging Face commit: `qwen3-1.7b-vllm`, `qwen3-8b-vllm` in `configs/models.yaml` (vLLM 0.33.0, context 32,768). The `pilot` block in `configs/matrix.yaml` uses them.
+Checked in the first session (2026-11-28): account `bjff-delta-gpu` (shared, 100 hours deposited); A40 nodes (46 GB) with driver 595.71 (CUDA 13.2); GPU nodes reach the internet; partitions `gpuA40x4` (batch, 2 days) and `gpuA40x4-interactive` (1 hour). The A40 queue is often full, so jobs may wait before they start.
 
-To fill in after the first Delta session:
-- the account name, storage paths, and whether GPU nodes can reach the internet;
-- the job script: start vLLM on one A40 (`gpuA40x4`), wait until it answers, run `odtr selection run-block` against it, stop it;
-- how results come back (`rsync` from a laptop, or commit from Delta).
+Only Akshay can log in (Duo at every `ssh`, `scp`, `rsync`), so the scripts in `scripts/delta/` are built for few logins and no GPU time without work:
+
+| Script | Runs on | GPU |
+|---|---|---|
+| `setup.sh`: uv, the project environment, a separate vLLM environment (vLLM pins its own torch), the three models at their pinned revisions, the data hash check | login node | no |
+| `dryrun.sh`: tests, the fixture pipeline, data and model checks, the `plan` for each selector, the pilot block with the mock selector on real data, generation with `--mock`; PASS/FAIL per check | login node | no |
+| `submit.sh embed`, `submit.sh pilot <selector>`: the same checks, the plan, the worst-case cost and the balance, then asks before `sbatch`. Submits nothing if there is no work, or if the same job is already queued | login node | no |
+| `embed.sbatch`: WS-B's Qwen3 embeddings for the five static index views (`docs/replication.md` §6), packed into one archive | 1 A40, up to 2 h | yes |
+| `pilot.sbatch`: starts vLLM (bf16, pinned revision) once, `check-endpoint`, WS-A's generation if `GENERATE=1` (Qwen3-8B only, `docs/data_audit.md` §10), `run-block`, stops vLLM, packs one archive | 1 A40, up to 2 h (8B) or 1 h (1.7B) | yes |
+
+Everything large lives under `/work/hdd/bjff/$USER/odtr` (`scripts/delta/env.sh`): `repo/` (with `repo/data` as `ODTR_DATA_ROOT`), `uv-cache/`, `hf/`, `vllm-env/`, `logs/`, `out/`.
+
+**Cost guards.** Each job checks its inputs, the model snapshot, the vLLM version and the GPU before loading anything, and stops within seconds if one is wrong. `odtr selection plan` (no model) lists each run as done, ready (calls left), after-generation or blocked, and exits 3 when nothing is ready; `submit.sh` and the job both use it. The runner and generation skip finished work, so a resubmitted job only does what is left. vLLM is stopped when the job ends, also on failure.
+
+**Steps.**
+
+```bash
+# laptop, repo at the commit to run (committed: runs record the git commit and dirty state):
+rsync -a --exclude .venv --exclude .env --exclude __pycache__ ./ \
+  <NCSA user>@login.delta.ncsa.illinois.edu:/work/hdd/bjff/<NCSA user>/odtr/repo/
+# Delta login node:
+cd /work/hdd/bjff/$USER/odtr/repo
+bash scripts/delta/setup.sh        # once; safe to rerun
+bash scripts/delta/dryrun.sh       # every check must PASS
+bash scripts/delta/submit.sh embed
+bash scripts/delta/submit.sh pilot qwen3-8b-vllm
+bash scripts/delta/submit.sh pilot qwen3-1.7b-vllm
+squeue -u $USER                    # queued (PD) or running (R)
+tail -f /work/hdd/bjff/$USER/odtr/logs/<job name>-<job id>.log
+# laptop, after the jobs: every archive in one transfer
+scp '<NCSA user>@login.delta.ncsa.illinois.edu:/work/hdd/bjff/<NCSA user>/odtr/out/*.tgz' .
+```
+
+`.env` is excluded from the copy: Delta needs no API key. The `odtr` commands on Delta read `ODTR_DATA_ROOT` from `env.sh`, not from `.env`.
+
+**Results back.**
+- `qwen3-emb-<job>.tgz` (about 30 MB) goes to WS-B: ranking caches, `source.json` files, the job log.
+- `pilot-<selector>-<job>.tgz`: the run directories, `runs/_blocks/pilot__<selector>.json`, the job and vLLM logs, and for Qwen3-8B the exported generated views and their logs (`results/pilot/data/views/`, `results/pilot/logs/views/`, for WS-A's review). Unpack in the repo root; then `odtr contracts check` and `make analyze` as in section 6.
+
+**Order.** The embeddings and the first pilot jobs (the BM25 runs, and generation for the current pilot tool list) don't depend on each other. When WS-B's Qwen3 and oracle pools and pilot tool list v2 are on main, copy the repo again and rerun `submit.sh pilot` for each selector: only the new runs and the new tools are done.

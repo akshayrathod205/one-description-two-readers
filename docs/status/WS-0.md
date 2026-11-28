@@ -1,5 +1,5 @@
 # Status — WS-0 (Integration and bootstrap)
-Last updated: 2026-11-26 by Akshay (Claude Code session)
+Last updated: 2026-11-28 by Akshay (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -37,8 +37,8 @@ Last updated: 2026-11-26 by Akshay (Claude Code session)
 ## Notes for next session
 - **2026-11-26 integration check on main:** tests, lint and the fixture pipeline pass; the real-data pipeline runs end to end for the BM25 conditions (details in `docs/status/WS-C.md`). HO-0 merged in PR #9. `TEAM.md` §3 status column updated to Thu 26.
 - **NCSA Delta access granted.** Only Akshay can log in (Duo), so he runs every GPU job: the Qwen3 embeddings for WS-B, generation for WS-A, and the pilot. WS-A and WS-B were asked (2026-11-26) to make their steps runnable with one documented command.
-- **WS-B pushed straight to main again** on 2026-11-23 (`39ef15b`, `c30cbe1`). Nothing broke. Branch protection on `main` is still not on: turn it on.
-- **Protect `main` now** (GitHub → Settings → Branches): require a pull request and the `check` status. Leave "Require review from Code Owners" off. This stops direct pushes like WS-B's. `TEAM.md` §4 still says Code Owner review is required; reconcile after FP3.
+- **Correction (2026-11-28):** the 2026-11-23 WS-B change (`c30cbe1`) was a pull-request merge, not a direct push. `main` is now protected (pull request required); WS-B's 2026-11-27 changes and WS-A's PR #17 went through it. `TEAM.md` §4 still says Code Owner review is required; reconcile after FP3.
+- **2026-11-27/28:** WS-B's GPU steps (merged 2026-11-27) and WS-A's generation client (PR #17) are on main, so no GPU step waits on code any more. First Delta session done (account `bjff-delta-gpu`, A40 driver 595.71, GPU nodes online). The Delta scripts are in `scripts/delta/` (`docs/serving.md` §9, branch `ws-c/delta-jobs`).
 - **FP3 timeline (announced 2026-11-21):** the team aims to finish FP3 by Mon 2026-11-23, when the professor expects a progress report on everything completed. The official deadline is extended to Mon 2026-11-30: anything still waiting on compute by Nov 23 is named in the report and finished by Nov 30 (the ACCESS allocation is in process, and the professor knows). The Friday cutoff in `TEAM.md` §3 is replaced by the progress report; `PLAN.md` §0, `TEAM.md` §3, the workstream files and DEC-1 are updated.
 - WS-A's patch to WS-0 files is still unapplied: the README section "Get the raw data", Windows commands, the new commands; `PLAN.md` counts and DEC-7 views; `CLAUDE.md` and workstream files B–D. Review and apply, at least the README part, which FP3 needs.
 - WS-0 tasks:

@@ -47,6 +47,7 @@ from odtr.config import (
     load_run_config,
     make_condition_id,
     parse_run_config,
+    resolve,
 )
 from odtr.contracts import (
     ErrorInfo,
@@ -496,9 +497,31 @@ async def run_async(
     if concurrency < 1:
         raise ValueError("concurrency must be at least 1")
     cfg = load_run_config(run_config)
-    assert_split_allowed(cfg.run.split, views_dir=data_path("views", cfg.base))  # Rule 4
-
     root = data_root()
+    inputs, queries, pools, views = load_run_inputs(cfg)
+
+    if selector is None:
+        selector = build_selector(cfg.run.selector, cfg.base)
+    elif selector.name != cfg.run.selector:
+        raise ValueError(f"selector {selector.name!r} does not match config {cfg.run.selector!r}")
+
+    try:
+        await _preflight(selector)
+        return await _execute(
+            cfg, root, inputs, queries, pools, views, selector, runs_dir, trial_id, limit,
+            concurrency,
+        )  # fmt: skip
+    finally:
+        await selector.aclose()
+
+
+def load_run_inputs(
+    cfg: ResolvedConfig,
+) -> tuple[list[Path], list[SplitRow], dict[str, PoolRow], dict[str, ViewRow]]:
+    """Everything a run reads, checked before any model call: the split (Rule 4), the pool file
+    (and the oracle manifest, Rule 2), the prompt view, and its coverage of the pools (Rule 8).
+    Returns (input files, queries, pools by query, view rows by tool)."""
+    assert_split_allowed(cfg.run.split, views_dir=data_path("views", cfg.base))  # Rule 4
     pool_path = _pool_path(cfg)
     split_path = data_path("splits", cfg.base) / f"{cfg.run.split}.jsonl"
     view_path = data_path("views", cfg.base) / f"{cfg.run.prompt_view}.parquet"
@@ -519,20 +542,7 @@ async def run_async(
     pools = {q.query_id: all_pools[q.query_id] for q in queries}  # filtered for api_subset, pilot
     views = {v.tool_id: v for v in read_parquet(view_path, ViewRow)}
     check_prompt_view_coverage(pools, views, cfg.run.prompt_view)
-
-    if selector is None:
-        selector = build_selector(cfg.run.selector, cfg.base)
-    elif selector.name != cfg.run.selector:
-        raise ValueError(f"selector {selector.name!r} does not match config {cfg.run.selector!r}")
-
-    try:
-        await _preflight(selector)
-        return await _execute(
-            cfg, root, inputs, queries, pools, views, selector, runs_dir, trial_id, limit,
-            concurrency,
-        )  # fmt: skip
-    finally:
-        await selector.aclose()
+    return inputs, queries, pools, views
 
 
 async def _execute(
@@ -798,6 +808,40 @@ def run_block(
     return report
 
 
+def plan_block(
+    block: str,
+    selector: str,
+    runs_dir: Path,
+    will_generate: Sequence[str] = (),
+    matrix_path: Path = MATRIX_PATH,
+) -> list[dict[str, Any]]:
+    """What `run_block` would do, without a model: each run is `done` (complete), `ready`
+    (inputs pass every check `run` makes; `calls` is how many are left), `after-generation`
+    (its pool exists, and its prompt view is in `will_generate`, i.e. made earlier in the same
+    job), or `blocked` (with the reason). Used before a GPU job, so a job with nothing to do is
+    never submitted."""
+    plan = []
+    for cfg_dict in expand_block(block, selector, matrix_path):
+        resolved = resolve(cfg_dict)
+        run_dir = Path(runs_dir) / make_run_id(resolved, 0)
+        entry: dict[str, Any] = {"condition_id": resolved.condition_id, "calls": 0}
+        manifest = run_dir / "manifest.json"
+        if manifest.exists() and read_json(manifest, RunManifest).status == "complete":
+            plan.append(entry | {"status": "done"})
+            continue
+        try:
+            _, queries, _, _ = load_run_inputs(resolved)
+        except (OSError, ValueError, RuntimeError) as e:
+            later = resolved.run.prompt_view in will_generate and _pool_path(resolved).is_file()
+            status = "after-generation" if later else "blocked"
+            plan.append(entry | {"status": status, "reason": f"{type(e).__name__}: {e}"})
+            continue
+        records = run_dir / "records.jsonl"
+        done = len(records.read_text(encoding="utf-8").splitlines()) if records.exists() else 0
+        plan.append(entry | {"status": "ready", "calls": max(len(queries) - done, 0)})
+    return plan
+
+
 # --- Endpoint check (HO-4) ---------------------------------------------------------------------
 
 _CHECK_TOOLS = (
@@ -890,6 +934,37 @@ def run_block_cmd(
     typer.echo(f"{len(report['runs']) - len(failed)}/{len(report['runs'])} runs complete")
     if failed:
         raise typer.Exit(1)
+
+
+PLAN_NOTHING_TO_DO = 3
+
+
+@app.command("plan")
+def plan_cmd(
+    block: Annotated[str, typer.Option(help="Block name in configs/matrix.yaml.")],
+    selector: Annotated[str, typer.Option(help="Selector to plan for.")],
+    runs_dir: Annotated[Path, typer.Option(help="Where run directories go.")] = _RUNS_DIR,
+    will_generate: Annotated[
+        list[str] | None,
+        typer.Option(help="Prompt view the same job generates first (repeatable)."),
+    ] = None,
+) -> None:
+    """What `run-block` would do, with no model: done, ready (calls left), after-generation, or
+    blocked (why). Exits 3 when nothing is ready, so a GPU job with no work is not submitted."""
+    plan = plan_block(block, selector, runs_dir, will_generate or ())
+    root = str(data_root())
+    for p in plan:
+        typer.echo(f"{p['status']:16s} {p['condition_id']:32s} {p['calls'] or '':>4}  "
+                   f"{p.get('reason', '').replace(root, '$ODTR_DATA_ROOT')}")  # fmt: skip
+    count = {s: sum(p["status"] == s for p in plan) for s in
+             ("done", "ready", "after-generation", "blocked")}  # fmt: skip
+    calls = sum(p["calls"] for p in plan)
+    typer.echo(
+        f"{selector}: {count['ready']} ready ({calls} calls), {count['after-generation']} after "
+        f"generation, {count['done']} done, {count['blocked']} blocked, of {len(plan)}"
+    )
+    if not count["ready"] and not count["after-generation"]:
+        raise typer.Exit(PLAN_NOTHING_TO_DO)
 
 
 @app.command("check-endpoint")
