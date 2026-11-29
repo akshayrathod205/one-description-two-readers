@@ -34,8 +34,11 @@ if [ "$rc" -eq 3 ] && [ "$GENERATE" != 1 ]; then echo "nothing to do: stopping b
 # --- vLLM --------------------------------------------------------------------------------
 PORT=$(odtr_run python -c "import socket; s=socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])")
 VLLM_LOG="$ODTR_LOGS/vllm-$SLURM_JOB_ID.log"
+# --served-model-name: offline, vLLM names the model by its snapshot path, and the client asks
+# for the model_id in configs/models.yaml.
 "$VLLM_ENV/bin/vllm" serve "$MODEL_ID" --revision "$REVISION" --dtype bfloat16 \
-  --max-model-len "$CONTEXT_LENGTH" --host 127.0.0.1 --port "$PORT" >"$VLLM_LOG" 2>&1 &
+  --max-model-len "$CONTEXT_LENGTH" --served-model-name "$MODEL_ID" \
+  --host 127.0.0.1 --port "$PORT" >"$VLLM_LOG" 2>&1 &
 VLLM_PID=$!
 trap 'kill "$VLLM_PID" 2>/dev/null; wait "$VLLM_PID" 2>/dev/null; echo "vLLM stopped $(date -Is)"' EXIT
 echo "vLLM starting (pid $VLLM_PID, port $PORT, log $VLLM_LOG)"
@@ -46,6 +49,11 @@ for i in $(seq 1 120); do   # up to 20 minutes
 done
 curl -sf "http://127.0.0.1:$PORT/v1/models" >/dev/null || { echo "vLLM not ready after 20 min"; tail -40 "$VLLM_LOG"; exit 1; }
 echo "vLLM ready after about $((i * 10)) s"
+curl -sf "http://127.0.0.1:$PORT/v1/models" | MODEL_ID="$MODEL_ID" odtr_run python -c "
+import json, os, sys
+names = [m['id'] for m in json.load(sys.stdin)['data']]
+print('vLLM serves', names)
+sys.exit(0 if os.environ['MODEL_ID'] in names else 'not the model_id the client asks for: stopping')"
 export BASE_URL="http://127.0.0.1:$PORT/v1" API_KEY=unused
 odtr_run odtr selection check-endpoint --selector "$SELECTOR"   # stops the job if thinking is on
 
