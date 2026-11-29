@@ -61,3 +61,93 @@ The generated views (`d0_queries`, `dcon`) are produced for the pilot tools only
 - Full-catalog generation of `d0_queries` and `dcon` (about 86k calls on the FP4 backend).
 - The error-feedback view `d_errfb`, which needs the tuned selector prompt and the DEC-6 dev run.
 - ToolEQ equivalence labels.
+
+---
+
+# FP3 report — Retrieval and pools (draft, WS-B)
+
+*Draft for the shared report. Numbers come from `docs/replication.md` §5–§7 and the committed pools in `results/pilot/data/pools/`.*
+
+## Retrievers
+
+Each retriever ranks the whole catalog (44,453 tools) for every query and keeps the top 100 per query and index view. Two retrievers are used in FP3:
+
+- **BM25:** Pyserini's Lucene searcher with default parameters (k1 = 0.9, b = 0.4).
+- **Dense:** Qwen3-Embedding-0.6B, pinned to a fixed Hugging Face revision, run through sentence-transformers in fp32.
+  - Queries get the model card's instruction ("Given a web search query, retrieve relevant passages that answer the query"); documents get none.
+  - Tools are truncated at 8,192 tokens.
+  - Scores are cosine similarities from an exact FAISS inner-product search over normalized embeddings.
+
+Both retrievers index the five static views: `d0`, `d0_func`, `d0_tags`, `d0_whenlim`, `dfull`. `d0_pad` is never indexed: it exists only to control length in the selector's prompt. The generated views are not indexed in FP3, because they cover only the pilot tools.
+
+BM25 ran on a laptop. The Qwen3 embeddings ran on NCSA Delta, one NVIDIA A40 per view, about 12–15 minutes each. Before the rankings were used, we checked three things:
+- each one records the hash of the exact view file it was built from, and these match ours;
+- the recorded model and settings match the committed configuration;
+- every ranking passes a structural check: 100 distinct catalog tools per query, ranked 1–100, with scores that never increase.
+
+## Retrieval results
+
+All 7,960 queries, scored against the ToolRet labels (ToolEQ is unreleased, so G(q) is the labeled tool).
+
+| Index view | BM25 nDCG@10 | BM25 Recall@10 | Qwen3 nDCG@10 | Qwen3 Recall@10 |
+|---|---|---|---|---|
+| `d0` | 0.279 | 0.357 | 0.404 | 0.507 |
+| `d0_func` | 0.302 | 0.384 | 0.404 | 0.507 |
+| `d0_tags` | 0.302 | 0.386 | 0.402 | 0.503 |
+| `d0_whenlim` | 0.282 | 0.365 | 0.402 | 0.507 |
+| `dfull` | 0.308 | 0.396 | 0.401 | 0.505 |
+
+Qwen3 is well ahead of BM25 on every view. The Tool-REX fields help BM25: the full profile raises nDCG@10 by 0.029 over the original descriptions, and `function` and `tags` account for most of that. For Qwen3, they leave quality essentially unchanged: within 0.003 on every view. The rankings themselves do change: on average, `dfull` shares 8.3 of its top 10 tools with `d0`. Tool-REX's own Qwen3 results show the same small, mixed changes.
+
+For the study, this means the expansions are a real retrieval gain for the lexical retriever, and close to neutral for the dense one. That is the side of the trade-off the selector results are compared against.
+
+## Candidate pools
+
+The selector always sees 10 candidates. They are shown in an order shuffled once per query with a fixed seed, so the selector doesn't see the retriever's order. The ranking is kept with each pool for analysis.
+
+- **Retrieved pools:** the top 10 of one retriever on one index view. There are 10 sets for the dev split (2 retrievers × 5 views), 300 queries each. They serve the unified runs, and, for Qwen3 `d0` and `dfull`, the split runs, where the selector reads a different view from the one that was indexed.
+- **Oracle pools:** the top 10 of Qwen3 on `d0` (DEC-3). If the labeled tool isn't among them, it replaces the tenth candidate. These pools fix what the selector chooses from, so the prompt-only runs compare descriptions on the same candidates.
+  - We use Qwen3 and not Tool-Embed because Tool-Embed was trained on expanded documents, which would favor the expanded views.
+  - The oracle pools were built once and frozen with a hashed manifest (`sha256:3775393a…`). No code path rebuilds them.
+
+How often the gold tool had to be injected into the dev oracle pools:
+
+| Group | Pools | Gold injected | Rate |
+|---|---|---|---|
+| All | 300 | 171 | 57.0% |
+| Code | 100 | 60 | 60.0% |
+| Customized | 100 | 65 | 65.0% |
+| Web | 100 | 46 | 46.0% |
+
+**For the 30 pilot queries,** the gold tool is in the retrieved top 10 for:
+
+| Retriever | `d0` | `d0_func` | `d0_tags` | `d0_whenlim` | `dfull` |
+|---|---|---|---|---|---|
+| BM25 | 11 | 12 | 12 | 11 | 12 |
+| Qwen3 | 12 | 13 | 12 | 12 | 13 |
+
+So in the unified runs, the selector can be right on at most 11–13 of the 30 pilot queries. In the oracle runs it always can, with the gold tool injected for 18 of the 30.
+
+The tools that appear in any pilot query's pool form the **pilot tool list**: 683 tools. The generated views, `d0_queries` and `dcon`, are produced for exactly these tools. The runner refuses any run whose pool contains a tool missing from its prompt view.
+
+All pools and the tool list are committed under `results/pilot/`. Anyone can reproduce a pilot run with them, without rebuilding retrieval.
+
+## Problems found on the real data
+
+- **Short BM25 rankings.** Lucene returns only tools that share a term with the query. On `d0`, 5 queries got fewer than 10 hits, and one got none. We fill the rest of the ranking with the remaining tools at their true BM25 score of 0, in tool-ID order, a tie-break independent of the labels. One dev query is affected.
+- **Memory on long tools.** Some tool documents are over 8,000 tokens. Batches are now capped by total padded tokens. This changes only memory use, not the embeddings: on a sample, the embeddings matched plain batching exactly.
+- **BM25 and FAISS in one process.** On macOS, the Java runtime behind Pyserini and FAISS crash when loaded in the same process, so the two retrievers always run as separate commands. The dense step needs no Java at all, which let it run on Delta.
+
+## Not in FP3
+
+- **The Tool-REX replication gate** (reproducing the paper's retrieval numbers within a point). It moves to after FP3. The pilot uses the retrievers without it. Three open questions stand in the way:
+  - Tool-REX used a different BM25 library (bm25s, k1 = 1.5, b = 0.75, no stemming);
+  - its averaging unit is probably per task;
+  - the query instruction choice (DEC-4) is undecided.
+- **Tool-Embed-0.6B,** the third retriever.
+- **Test-split pools.** They are built at the freeze.
+- **Retrieved pools on the generated views.** They need full-catalog generation.
+
+## Readiness (WS-B)
+
+Retrieval and pools are ready for the pilot: every pool all 22 runs need is built, validated and committed, and the oracle is frozen. For FP4, the remaining work is the replication gate (BM25 library, averaging, DEC-4), Tool-Embed, and the test pools at the freeze. Most of it needs team decisions and GPU time. The per-task averaging also needs each query's source task added to the data contract.

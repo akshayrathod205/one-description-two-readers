@@ -1,23 +1,26 @@
 # Status — WS-B (Retrieval and pools)
-Last updated: 2026-11-28 by Ganesh (Claude Code session)
+Last updated: 2026-11-29 by Ganesh (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
 - **HO-8 (FP3 scope), complete:** the ten dev retrieved pools, `results/pilot/data/pools/retrieved/{bm25,qwen3-emb}/{d0,d0_func,d0_tags,d0_whenlim,dfull}/dev.jsonl`, 300 queries each.
   - The BM25 pools have been on main since 2026-11-23.
-  - The Qwen3 pools are delivered once branch `ws-b/qwen3-pools` merges.
-- **HO-6 (FP3 scope): the frozen dev oracle pools**, `results/pilot/data/pools/oracle/{dev.jsonl,MANIFEST.json}`. Delivered once branch `ws-b/qwen3-pools` merges.
-  - Built from `qwen3-emb` `d0` (DEC-3, still marked proposed).
+  - The Qwen3 pools have been on main since 2026-11-28 (PR from `ws-b/qwen3-pools`).
+- **HO-6 (FP3 scope): the frozen dev oracle pools**, `results/pilot/data/pools/oracle/{dev.jsonl,MANIFEST.json}`, on main since 2026-11-28.
+  - Built from `qwen3-emb` `d0` (DEC-3, decided 2026-11-28).
   - Frozen 2026-11-29T02:34:46Z. **Oracle manifest digest: `sha256:3775393ad4bb28f4f0540eaff42f8338d76a9bcac5991a926681450b8ebc243e`.**
   - Gold injected in 171/300 dev pools (57.0%), and in 18 of the 30 pilot queries. The per-category rates are in `docs/replication.md` §7.
-- **Pilot tool list v2:** `results/pilot/pilot_tools.json`, 683 tools from all 11 dev pool files (BM25, Qwen3, oracle). Delivered once branch `ws-b/qwen3-pools` merges.
+- **Pilot tool list v2:** `results/pilot/pilot_tools.json`, 683 tools from all 11 dev pool files (BM25, Qwen3, oracle), on main since 2026-11-28.
   - It is a superset of v1 (424 tools, on main since 2026-11-20), so WS-A has 259 new tools to generate for.
 - **Coverage:** these pools are everything the 22 pilot runs per selector need from retrieval. Get them with `make pilot-inputs`.
-  - 18 runs can start once this merges.
+  - 18 runs can start now.
   - 4 also need WS-A's generated views (HO-7): the oracle `d0_queries` and `dcon` runs, and the two split cells with prompt view `dcon`.
 
 ## In progress
-- Branch `ws-b/qwen3-pools`: the Qwen3 metrics, the pools, the oracle, tool list v2, and `docs/replication.md` §5–§7. It is waiting for review and merge.
+- Branch `ws-b/fp3-report-section`:
+  - the FP3 report section "Retrieval and pools", with WS-B's readiness lines, added to `fp3_report.md` after WS-A's section;
+  - DEC-3 marked decided;
+  - this status file.
 
 ## Blocked
 - Nothing for FP3.
@@ -41,8 +44,8 @@ Last updated: 2026-11-28 by Ganesh (Claude Code session)
 ## Notes for next session
 - `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`, `ODTR_DATA_ROOT=<repo>/data` (export it; there is no `.env` in this checkout).
 - **The oracle is frozen (Rule 2).** Do not rerun `odtr pools build-oracle` for dev. A change needs a team decision and a new digest.
-- **DEC-3** (Qwen3 for the oracle and split pools) is still "proposed" in `docs/decisions.md`, though the oracle is now built from it. Ask the decisions owner to mark it decided (2026-11-28).
+- DEC-3 is marked decided (WS-B owns the entry; `TEAM.md` §2).
 - The Delta archives and logs are kept outside the repo, in `fp3_progress_report/embeddings/`.
-- Report section "Retrieval and pools": the BM25 and Qwen3 metric tables (§5), the pilot hits (§6), and the injection table (§7) are ready.
+- Report section "Retrieval and pools" is drafted in `fp3_report.md`. If numbers change, its sources are `docs/replication.md` §5–§7. Whoever assembles the PDF may move the readiness lines to the shared readiness section.
 - After FP3: the replication gate, DEC-4, Tool-Embed, test pools, the BM25 library question (`docs/replication.md` §4).
 - Use a PR for every change to main.

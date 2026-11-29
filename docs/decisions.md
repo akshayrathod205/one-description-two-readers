@@ -26,12 +26,13 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Date:
 
 ## DEC-3: Dense retriever for oracle and split pools
-- Status: proposed
+- Status: decided (2026-11-28, FP3 pilot; the dev oracle pools are frozen from it)
 - Owner: WS-B
 - Decision: Qwen3-Embedding-0.6B, for both the oracle pools and the split-condition pools.
 - Why: `PLAN.md` §5: Tool-Embed was trained on expanded documents, so the general embedder is the neutral choice. It also runs on an M-series Mac. Tool-REX reports Qwen3-Embedding-0.6B on both the original and the expanded documents (Table 2), so it is checked in both parts of the replication gate. Tool-Embed-0.6B is not reported on the original documents at all (`docs/replication.md` §2).
 - Config: `retrieval.oracle_retriever: qwen3-emb` in `configs/base.yaml`; pinned at `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` in `configs/models.yaml`.
-- Date:
+- Result: dev oracle pools built from the `qwen3-emb` `d0` ranking and frozen, manifest `sha256:3775393ad4bb28f4f0540eaff42f8338d76a9bcac5991a926681450b8ebc243e` (`docs/replication.md` §7). Changing the retriever now would need a new oracle and a new digest.
+- Date: 2026-11-28 (proposed in the FP3 sprint plan)
 
 ## DEC-4: Query instructions for the dense embedders
 - Status: open (after FP3; belongs to the replication gate)
