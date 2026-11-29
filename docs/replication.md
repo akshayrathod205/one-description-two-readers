@@ -93,7 +93,21 @@ All 7,960 queries, `--gold toolret` (ToolEQ is empty, so `gq` gives the same num
 | `d0_whenlim` | 0.282 | 0.365 | 0.292 | 0.305 / 0.270 / 0.180 | 0.252 |
 | `dfull` | 0.308 | 0.396 | 0.324 | 0.340 / 0.261 / 0.225 | 0.275 |
 
-Qwen3-Embedding-0.6B: not run yet (see `docs/status/WS-B.md` for the compute question).
+### FP3: Qwen3-Embedding-0.6B on the static index views (2026-11-28)
+
+All 7,960 queries, `--gold toolret`. The FP3 pilot settings in §6 (fp32, query instruction pending DEC-4, max sequence length 8192). Embedded on NCSA Delta (one NVIDIA A40 per view, Slurm jobs 24730754–24730758, about 12–15 minutes per view) and evaluated on a Mac from the returned caches. Not a replication (§3, DEC-4). Summaries are in `$ODTR_DATA_ROOT/metrics/qwen3-emb_{view}.json`.
+
+| View | nDCG@10 | Recall@10 | MRR@10 | nDCG@10 Web / Code / Customized | Mean of categories (nDCG@10) |
+|---|---|---|---|---|---|
+| `d0` | 0.404 | 0.507 | 0.425 | 0.440 / 0.355 / 0.296 | 0.364 |
+| `d0_func` | 0.404 | 0.507 | 0.428 | 0.441 / 0.355 / 0.296 | 0.364 |
+| `d0_tags` | 0.402 | 0.503 | 0.424 | 0.439 / 0.351 / 0.296 | 0.362 |
+| `d0_whenlim` | 0.402 | 0.507 | 0.423 | 0.437 / 0.358 / 0.293 | 0.363 |
+| `dfull` | 0.401 | 0.505 | 0.424 | 0.436 / 0.357 / 0.292 | 0.362 |
+
+The Tool-REX fields raise BM25's nDCG@10 by up to 0.029 (`d0` to `dfull`), but leave Qwen3's within 0.003. The rankings do change: on average `dfull` shares 8.3 of its top 10 tools with `d0`, and 13% of queries (1,022 of 7,960) keep the same top-10 set. This agrees in direction with Tool-REX's own Qwen3 rows (§2), where `d0` to `dfull` changes each metric by at most about 1.5 points, some up and some down. The absolute numbers are checked in the replication gate after FP3.
+
+The logs show a tokenizer warning for tools longer than 8,192 tokens (longest about 11,900). It comes from measuring lengths for batching; the model truncates each tool at 8,192 tokens, as configured.
 
 ## 6. FP3 pilot retrieval settings
 
@@ -112,17 +126,25 @@ Not reported as a replication. These settings are recorded so they can be checke
 
 Real data (2026-11-19): the splits manifest was `sha256:e8fdd0d5…` on macOS and `a206f565…` on Windows: same content, different line endings. Fixed on main (PR #9, `contracts.write_jsonl` now writes LF); with the `pilot` split added the manifest is `sha256:4001767e…` (rebuilt 2026-11-23; `dev.jsonl` unchanged byte for byte).
 
-### Status (2026-11-27)
+### Status (2026-11-28)
 
 | Step | Status |
 |---|---|
 | BM25 caches, five static index views | Done; metrics in §5 |
 | BM25 dev retrieved pools | Done; exported to `results/pilot/data/pools/retrieved/bm25/` (5 files, 300 queries each) |
-| Pilot tool list | v1: 424 tools from the BM25 pools, from `splits/pilot.jsonl` (identical to the `select_pilot` fallback used before HO-0) |
-| Qwen3 embeddings, all five static index views | **To run on NCSA Delta (WS-C).** See "Running the Qwen3 embeddings on a GPU" below |
-| Qwen3 dev pools, frozen oracle pool, pilot tool list v2, §7 table | After the embeddings, about 15 minutes |
+| Qwen3 embeddings, all five static index views | Done on NCSA Delta (WS-C, 2026-11-28); metrics in §5 |
+| Qwen3 dev retrieved pools | Done; exported to `results/pilot/data/pools/retrieved/qwen3-emb/` (5 files, 300 queries each) |
+| Oracle pools (dev) | Frozen from `qwen3-emb` `d0`, `sha256:3775393ad4bb28f4f0540eaff42f8338d76a9bcac5991a926681450b8ebc243e`; exported to `results/pilot/data/pools/oracle/`; injection rates in §7 |
+| Pilot tool list | v2: 683 tools from the 11 dev pool files (5 BM25, 5 Qwen3, oracle); a superset of v1 (424), so 259 new tools |
 
-Pilot queries whose labeled tool is in the BM25 top 10 (from the exported pools): `d0` 11/30, `d0_func` 12/30, `d0_tags` 12/30, `d0_whenlim` 11/30, `dfull` 12/30.
+Pilot queries whose labeled tool is in the retrieved top 10 (from the exported pools):
+
+| Retriever | `d0` | `d0_func` | `d0_tags` | `d0_whenlim` | `dfull` |
+|---|---|---|---|---|---|
+| BM25 | 11/30 | 12/30 | 12/30 | 11/30 | 12/30 |
+| Qwen3 | 12/30 | 13/30 | 12/30 | 12/30 | 13/30 |
+
+In the oracle pools the gold tool is injected for the other 18 of 30 pilot queries (those outside Qwen3 `d0`'s top 10).
 
 Order of commands (BM25 and dense always as separate commands: on macOS the JVM and FAISS cannot share a process):
 
@@ -231,4 +253,11 @@ odtr pools pilot-tools && odtr pools export && odtr pools report   # v2 list to 
 
 ## 7. Oracle pools: gold-injection rate per category
 
-Not built yet (needs the Qwen3 `d0` cache). For FP3: dev only, from `qwen3-emb`, without the gate. Run `odtr pools report` after the dev oracle pools are built and paste its table here.
+For FP3: dev only, from `qwen3-emb` `d0` (proposed DEC-3), without the gate. Frozen 2026-11-29T02:34:46Z, manifest `sha256:3775393ad4bb28f4f0540eaff42f8338d76a9bcac5991a926681450b8ebc243e`. Table from `odtr pools report`. "Gold injected" means the labeled tool was not in Qwen3's `d0` top 10 and replaced the tenth candidate.
+
+| Split | Group | Pools | Gold injected | Rate |
+|---|---|---|---|---|
+| dev | all | 300 | 171 | 57.0% |
+| dev | code | 100 | 60 | 60.0% |
+| dev | customized | 100 | 65 | 65.0% |
+| dev | web | 100 | 46 | 46.0% |
