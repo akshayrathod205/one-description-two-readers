@@ -18,6 +18,10 @@ export UV_PROJECT_ENVIRONMENT="$ODTR_FAST/venv"  # the project's packages (inste
 export UV_LINK_MODE=copy  # the uv cache is on another filesystem, so copy instead of hard-linking
 export VLLM_ENV="$ODTR_FAST/vllm-env"  # vLLM pins its own torch, so it gets its own environment
 export PATH="$HOME/.local/bin:$PATH"
+# vLLM samples with FlashInfer by default, whose prebuilt kernels aren't installed; on a GPU node it
+# then tries to compile them and fails (no nvcc/ninja; job 24730571, 2026-11-29). Use the PyTorch
+# sampler instead. Results are unchanged: every call uses temperature 0 (greedy).
+export VLLM_USE_FLASHINFER_SAMPLER=0
 
 # `uv run` must not change the environment inside a job: setup.sh syncs it once.
 odtr_run() { uv run --no-sync "$@"; }

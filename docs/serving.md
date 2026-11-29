@@ -181,6 +181,8 @@ Everything large lives under `/work/hdd/bjff/$USER/odtr` (`scripts/delta/env.sh`
 
 **Queue and charges (checked 2026-11-28).** The A40, A100 and interactive partitions all had 0 idle nodes; Slurm's first start estimates were the next day. Charge weights per GPU (`scontrol show partition`): `gpuA40x4` 500, `gpuA40x4-preempt` 250 (can be stopped and requeued), `gpuA40x4-interactive` 1000. CPU and memory are weighted so that a quarter node costs the same as one GPU, so the jobs ask for at most 8 CPUs and 48 GB. Waiting in the queue costs nothing.
 
+**First vLLM job (2026-11-29, job 24730571, failed after 3.5 minutes).** vLLM 0.33.0 samples with FlashInfer by default; its prebuilt kernels aren't installed, and compiling them needs `nvcc` and `ninja`, which the GPU nodes don't have (`vllm download-kernels` can't run on a login node either). `env.sh` now sets `VLLM_USE_FLASHINFER_SAMPLER=0` (PyTorch sampler; results unchanged at temperature 0). The log also showed that offline, vLLM names the model by its snapshot path, so `pilot.sbatch` passes `--served-model-name` and checks the name before any call.
+
 **Cost guards.** Each job checks its inputs, the model snapshot, the vLLM version and the GPU before loading anything, and stops within seconds if one is wrong. `odtr selection plan` (no model) lists each run as done, ready (calls left), after-generation or blocked, and exits 3 when nothing is ready; `submit.sh` and the job both use it. The runner and generation skip finished work, so a resubmitted job only does what is left. vLLM is stopped when the job ends, also on failure.
 
 **Steps.**
