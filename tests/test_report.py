@@ -12,9 +12,9 @@ import pytest
 
 from odtr.analysis.report import (
     PILOT_COLUMNS,
-    d0_tool_names,
     estimate_cost_usd,
     estimate_hours,
+    load_tool_names,
     markdown_table,
     metric_check_agreement,
     metric_check_sample,
@@ -125,14 +125,25 @@ def test_metric_check_sheet_names_the_gold_tools(fixture_runs_dir, tmp_path):
     assert all(r["human_correct"] == "" and r["notes"] == "" for r in rows)
 
 
-def test_d0_tool_names(fixture_data_root):
-    names = d0_tool_names()
+def test_load_tool_names(fixture_data_root):
+    names = load_tool_names()
     assert names is not None and names["t08"] == "run_python"
 
 
-def test_d0_tool_names_without_a_data_root(monkeypatch):
+def test_load_tool_names_from_a_view_other_than_d0(fixture_data_root):
+    # The pilot's data root may hold only the generated views (`make pilot-inputs`), not d0.
+    # Names are the same in every view (Rule 8), so any view gives them.
+    views = fixture_data_root / "views"
+    for path in views.glob("*.parquet"):
+        if path.name != "dcon.parquet":
+            path.unlink()
+    names = load_tool_names()
+    assert names is not None and names["t08"] == "run_python"
+
+
+def test_load_tool_names_without_a_data_root(monkeypatch):
     monkeypatch.delenv("ODTR_DATA_ROOT", raising=False)
-    assert d0_tool_names() is None  # `analyze` still runs on logs alone
+    assert load_tool_names() is None  # `analyze` still runs on logs alone
 
 
 # --- FP4 estimate ----------------------------------------------------------------------------
