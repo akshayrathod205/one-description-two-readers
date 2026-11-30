@@ -261,6 +261,21 @@ def test_export_refuses_missing_tools_and_renames(tmp_path: Path) -> None:
         V.export_view("dcon", views, renamed, ["t1"], tmp_path / "pilot")
 
 
+def test_export_allow_failed_needs_a_logged_failure(tmp_path: Path) -> None:
+    views = _generated(tmp_path, TOOLS[:2])
+    wanted = ["t1", "t2", "t3"]
+    with pytest.raises(ValueError, match="1 of 3 listed tools"):  # t3 never called
+        V.export_view("dcon", views, TOOLS, wanted, tmp_path / "pilot", allow_failed=True)
+    log = views / "logs" / "dcon.jsonl"
+    with log.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"tool_id": "t3", "ok": False, "error": "output cut"}) + "\n")
+    with pytest.raises(ValueError, match="1 of 3 listed tools"):  # still refused by default
+        V.export_view("dcon", views, TOOLS, wanted, tmp_path / "pilot")
+    info = V.export_view("dcon", views, TOOLS, wanted, tmp_path / "pilot", allow_failed=True)
+    assert info["failed"] == ["t3"] and info["tools"] == 2
+    assert V.export_view("dcon", views, TOOLS, ["t1"], tmp_path / "pilot")["failed"] == []
+
+
 def test_samples_are_seeded(tmp_path: Path) -> None:
     rows = [
         ViewRow(tool_id=f"x{i}", name=f"x{i}", text='{"description": "d"}', n_words=2)

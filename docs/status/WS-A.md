@@ -1,5 +1,5 @@
 # Status — WS-A (Data and description views)
-Last updated: 2026-11-29 by Samarth (Claude Code session)
+Last updated: 2026-11-30 by Samarth (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -13,30 +13,19 @@ Last updated: 2026-11-29 by Samarth (Claude Code session)
   - `dfull` is byte-identical to Tool-REX's released document, and `d0_pad` matches `dfull`'s length (DEC-7, DEC-8). File hashes are in `docs/data_audit.md` §8.
 
 ## In progress
-- **HO-7 (FP3 scope): `d0_queries` and `dcon` for the pilot tools.** Branch `ws-a/pilot-generation`. Files:
-  - `src/odtr/views/` (`generation.py` has the real client; new `files.py` and `errfb.py`; `views.py` gains `--generator`, `--concurrency`, `--retry-failed`, `export`, `samples`);
-  - `tests/test_views.py`, `tests/test_generation_client.py` (new);
-  - `configs/models.yaml` (the `generator` group: `qwen3-8b-vllm`, `qwen3-8b`);
-  - `configs/base.yaml` (`views.generation.generator`);
-  - `docs/data_audit.md` (§9, and §10, the runbook);
-  - `docs/decisions.md` (DEC-5).
-- **What the code does:**
-  - `odtr views generate` calls the pinned generator through an OpenAI-compatible endpoint (`docs/serving.md` §5): `BASE_URL` and `API_KEY` from the environment, temperature 0, no retries, thinking off.
-  - The same command works on vLLM on Delta and on local Ollama (`--generator qwen3-8b`).
-  - `--tool-ids` reads `results/pilot/pilot_tools.json`.
-  - `odtr views export` copies the views into `results/pilot/data/views/` and the logs into `results/pilot/logs/views/`.
-- **Pilot tool list v2 received (WS-B, 2026-11-29): 683 tools.** Generation targets all 683, not v1's 424.
-  - Nothing was generated for v1: no `results/pilot/data/views/` on main, and `check.py gen-todo` reports 683 of 683 still to do for each view. So the Delta run calls all 683 tools per view (1,366 calls), not only the 259 new ones.
-  - Checked locally (2026-11-29), on a fresh data root (splits manifest `sha256:4001767e…`, same as WS-B's):
-    - the 683 tools are exactly the tools in the 30 pilot queries' candidates across all 11 dev pool files (none missing);
-    - `odtr views generate --mock` on the v2 list: `d0_queries` and `dcon` each 683 called, 683 ok, 0 failed (Rule 3 and prompt-length checks pass for every tool).
-  - No code change was needed: `generate` and `export` read `tool_ids` from `results/pilot/pilot_tools.json`, and `pilot.sbatch` (WS-C) uses the same file.
-- **Next:**
-  - On Delta, Akshay runs `bash scripts/delta/submit.sh pilot qwen3-8b-vllm` from current main (it sets `GENERATE=1` because `gen-todo` finds work). The job generates both views, exports them to `results/pilot/{data,logs}/views/`, and puts them in the job's archive with the printed SHA-256s. If the 2-hour limit cuts it off, resubmit: generated tools are skipped.
-  - WS-A then reviews 30 samples per view (`odtr views samples`) into audit §9, decides on `--retry-failed` for any failures, and opens the PR that delivers HO-7. That unblocks WS-C's 4 waiting pilot runs (oracle `d0_queries` and `dcon`, and the two split cells with prompt view `dcon`).
+- **HO-7 (FP3 scope): `d0_queries` and `dcon` for the pilot tools. Ready for review in the PR from `ws-a/pilot-v3`; move it to Delivered when that merges.**
+  - Generated on Delta by WS-C (job 24764394, 2026-11-30): Qwen3-8B @ `b968826`, vLLM 0.33.0, bf16, temperature 0, `max_tokens` 512, no retries (DEC-5). Tools: pilot tool list v2 (683).
+  - `results/pilot/data/views/dcon.parquet`: 683/683, `sha256:90883cd6decb64cdcfecc0489deab629805d8a5084f7884555cb8ab33454f084`.
+  - `results/pilot/data/views/d0_queries.parquet`: 679/683, `sha256:e58d7baa5077dce9b49907bb6f15a73d55c056c4b8282394a1c2285d506c4160`.
+  - Logs: `results/pilot/logs/views/dcon.jsonl` (`sha256:056780f9…`), `results/pilot/logs/views/d0_queries.jsonl` (`sha256:fef81d35…`). These hashes are for the LF files as committed; a Windows checkout with `core.autocrlf` changes them locally.
+  - Get them with `make pilot-inputs`. `odtr views check`: Rule 8 OK, with the pilot exception.
+  - **4 `d0_queries` failures, kept as failures** (decided 2026-11-30): `toolACE_tool_15818`, `toolACE_tool_6809`, `toolbench_tool_11284`, `toolbench_tool_685`, all cut at `max_tokens`. None is in the oracle pool, the only pool the pilot uses with `d0_queries`, so all 22 pilot runs per selector can run (WS-C ran all 22 for 8B). Details: audit §9, DEC-5.
+  - New: `odtr views export --allow-failed`, which exports a view without tools whose logged call failed and lists them. Never-called tools still refuse. Tested (`test_export_allow_failed_needs_a_logged_failure`).
+  - 30-sample review per view in audit §9. **Samarth: check the OK? column (Claude Code's first pass).**
+    - `d0_queries`: 27/30 good.
+    - `dcon`: the core description is faithful in 24/30. But 97% of all `dcon` texts carry a "should not be used" clause, often unsupported by the documentation, so the pilot's `dcon` mixes concision with invented negative guidance. This is said in the FP3 report ("Tasks and data").
 
 ## Blocked
-- HO-7 needs the generation run on Delta (Akshay): `submit.sh pilot qwen3-8b-vllm`, 683 tools per view. The code is ready and dry-run on the v2 list.
 - `d_errfb` needs HO-10 (WS-C) and DEC-6, after FP3.
 - E-A2 needs HO-14 (the freeze), HO-5, and HO-6.
 
@@ -48,10 +37,11 @@ Last updated: 2026-11-29 by Samarth (Claude Code session)
   - request fields, thinking stops the run, no retries on a 500;
   - output cut at `max_tokens` and prompts too long for the context window are failures;
   - 5 errors in a row stop the run; concurrency; Rule 3 is checked before any call.
-  - Not yet run against a live model.
+  - Run against vLLM on Delta for the pilot (job 24764394).
 
 ## Notes for next session
 - Local `data/splits/` may predate `pilot` in the contract. If `pilot.jsonl` is missing, delete `splits/` and run `make data`.
-- Pilot tool list v2 (683) is the list to generate for. If a v3 arrives after the Delta run, rerun the same job: only new tools are called, then export writes the full files again.
+- If a pilot tool list v3 arrives, rerun the same Delta job: only new tools are called. Then export again (with `--allow-failed` only if no run needs the failures).
+- Before full-catalog generation (DEC-5): a policy for outputs cut at `max_tokens` (about 250 tools per view at the pilot rate), and a revised `dcon` prompt (the not-use clause only when the documentation states one).
 - On Windows checkouts, 17 fixture tests fail because of line endings (`core.autocrlf`). With LF fixtures, all tests pass. The `.gitattributes` fix is with WS-0.
-- Decisions still open for the team: DEC-5, DEC-7, DEC-8; keep or drop `craft_Vqa_query_52`; the `dcon` format; truncating long documents (with WS-C).
+- Decisions still open for the team: DEC-5, DEC-7, DEC-8; keep or drop `craft_Vqa_query_52`; the `dcon` format and prompt; truncating long documents (with WS-C).

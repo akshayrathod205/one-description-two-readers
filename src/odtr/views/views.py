@@ -180,18 +180,33 @@ def export_cmd(
     to: Annotated[Path, typer.Option(help="Pilot folder in the repo.")] = REPO_ROOT
     / "results"
     / "pilot",
+    allow_failed: Annotated[
+        bool,
+        typer.Option(
+            help="Export even if some listed tools have a failed call in the log: they are "
+            "left out and listed. Never-called tools still refuse."
+        ),
+    ] = False,
 ) -> None:
     """Copy a generated view into results/pilot/data/views/ (what `make pilot-inputs` copies)
     and its log into results/pilot/logs/views/, for committing. Refuses unless every listed tool
-    has generated text."""
+    has generated text (or, with --allow-failed, a logged failure)."""
     _check_view(view)
     tools, _, _ = _load_processed()
-    info = export_view(view, data_path("views"), tools, read_tool_ids(tool_ids), to)
+    info = export_view(
+        view, data_path("views"), tools, read_tool_ids(tool_ids), to, allow_failed=allow_failed
+    )
     for key in ("view_file", "log_file"):
         typer.echo(
             f"{key.split('_')[0]}: {info[key]}  sha256:{info[key.replace('file', 'sha256')]}"
         )
-    typer.echo(f"{view}: {info['tools']} tools, covering all {info['listed']} listed")
+    if info["failed"]:
+        typer.echo(
+            f"{view}: {info['tools']} tools; {len(info['failed'])} of {info['listed']} listed "
+            f"failed and are not in the view: {info['failed']}"
+        )
+    else:
+        typer.echo(f"{view}: {info['tools']} tools, covering all {info['listed']} listed")
 
 
 @app.command("samples")
