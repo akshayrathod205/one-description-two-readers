@@ -1,0 +1,152 @@
+{
+  "backend": "gemini-api openai-compatible (provider-managed (not disclosed))",
+  "completed_at": "2026-11-29T14:45:54.353185Z",
+  "condition_id": "unified/d0/bm25",
+  "config": {
+    "base": {
+      "data_paths": {
+        "cache": "cache",
+        "indexes": "indexes",
+        "pools": "pools",
+        "processed": "processed",
+        "raw": "raw",
+        "splits": "splits",
+        "views": "views"
+      },
+      "global_seed": 6983,
+      "k": 10,
+      "retrieval": {
+        "metric_cutoff": 10,
+        "oracle_retriever": "qwen3-emb",
+        "retrievers": {
+          "bm25": {
+            "type": "bm25"
+          },
+          "qwen3-emb": {
+            "batch_size": 16,
+            "embedder": "qwen3-embedding-0.6b",
+            "max_batch_tokens": 16384,
+            "max_seq_length": 8192,
+            "query_instruction": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+            "type": "dense"
+          },
+          "tool-embed": {
+            "batch_size": 16,
+            "embedder": "tool-embed-0.6b",
+            "max_seq_length": null,
+            "query_instruction": null,
+            "type": "dense"
+          }
+        },
+        "top_n": 100
+      },
+      "runs_dir": "runs",
+      "selection": {
+        "card_template": "prompts/card_template.txt",
+        "max_tokens": 64,
+        "system_prompt": "prompts/selector_system.txt",
+        "temperature": 0
+      },
+      "views": {
+        "generation": {
+          "dcon_keep_keys": [
+            "parameters",
+            "required",
+            "required_parameters",
+            "optional_parameters",
+            "doc_arguments",
+            "api_arguments",
+            "inputs",
+            "outputs",
+            "output"
+          ],
+          "example_queries_key": "example_queries",
+          "generator": "qwen3-8b-vllm",
+          "max_tokens": 512,
+          "n_example_queries": 5,
+          "prompts": {
+            "d0_queries": "prompts/gen_example_queries.txt",
+            "d_errfb": "prompts/gen_error_feedback.txt",
+            "d_errfb_guidelines": "prompts/gen_error_feedback_guidelines.txt",
+            "dcon": "prompts/gen_dcon.txt"
+          },
+          "temperature": 0
+        },
+        "padding": {
+          "filler": "This sentence is filler and carries no information.",
+          "key": "padding",
+          "match_view": "dfull"
+        },
+        "profile_fields": {
+          "d0_func": [
+            "function"
+          ],
+          "d0_tags": [
+            "tags"
+          ],
+          "d0_whenlim": [
+            "when_to_use",
+            "limitation"
+          ],
+          "dfull": [
+            "function",
+            "tags",
+            "when_to_use",
+            "limitation"
+          ]
+        }
+      }
+    },
+    "run": {
+      "index_view": "d0",
+      "pool_type": "retrieved",
+      "prompt_view": "d0",
+      "retriever": "bm25",
+      "selector": "gemini",
+      "split": "pilot"
+    }
+  },
+  "config_hash": "0892289b9fd8f549b34bf57cc9d3b7db5afeef63ec01bffa517c9f7f03b8988d",
+  "created_at": "2026-11-29T14:45:49.475330Z",
+  "data_hashes": {
+    "pools/retrieved/bm25/d0/dev.jsonl": "afe42cffb0d9fa805df0984b2373b99ba5e9f9d046791c5ed865e0a25ba441b0",
+    "splits/pilot.jsonl": "7e6b87aab9d21be569769635da8cb6b904b90be8dc9f19765c63f17c19219107",
+    "views/d0.parquet": "7a9d4c06de591821d504b1cec2d28aa8c671a7b2f82e58dcba8e659baf595e0c"
+  },
+  "git_commit": "0c1a49a5fe0cccecaa9aae36379fc0c7a135dbea",
+  "git_dirty": false,
+  "hardware": {
+    "machine": "x86_64",
+    "platform": "Linux-6.17.0-118023-tuxedo-x86_64-with-glibc2.39",
+    "python": "3.12.3"
+  },
+  "models": {
+    "gemini": {
+      "api_key_env": "GEMINI_API_KEY",
+      "backend": "gemini-api",
+      "backend_version": "openai-compatible",
+      "base_url_env": "GEMINI_BASE_URL",
+      "context_length": 1048576,
+      "extra_body": {
+        "reasoning_effort": "none"
+      },
+      "model_id": "gemini-2.5-flash",
+      "precision": "provider-managed (not disclosed)",
+      "snapshot": "gemini-2.5-flash"
+    }
+  },
+  "n_expected": 30,
+  "owner": "batman",
+  "prompt_hashes": {
+    "prompts/card_template.txt": "e546ed09f441fd6eef4c1e1f49e2b06f0ae59ac0ed6cf260ba707237b4ae95ff",
+    "prompts/selector_system.txt": "3e064a373a2c82ac17b89485cc13d8d0e91bc612a232feeb7bc68a483f029ad6"
+  },
+  "run_id": "pilot__unified__d0__bm25__gemini__t0",
+  "seeds": {
+    "global_seed": 6983
+  },
+  "selector": "gemini",
+  "selector_revision": "gemini-2.5-flash",
+  "status": "complete",
+  "trial_id": 0
+}

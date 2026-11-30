@@ -1,0 +1,15 @@
+{
+  "backend": "vllm 0.33.0 (bf16)",
+  "completion_tokens": 182,
+  "condition_id": "unified/d0_tags/bm25",
+  "n_failures": 0,
+  "n_parse_failures": 1,
+  "n_records": 30,
+  "prompt_tokens": 155960,
+  "run_id": "pilot__unified__d0_tags__bm25__qwen3-8b-vllm__t0",
+  "selector": "qwen3-8b-vllm",
+  "selector_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "total_tokens": 156142,
+  "trial_id": 0,
+  "wall_clock_s": 25.580164
+}

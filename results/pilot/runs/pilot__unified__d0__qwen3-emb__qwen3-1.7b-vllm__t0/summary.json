@@ -1,0 +1,15 @@
+{
+  "backend": "vllm 0.33.0 (bf16)",
+  "completion_tokens": 185,
+  "condition_id": "unified/d0/qwen3-emb",
+  "n_failures": 0,
+  "n_parse_failures": 1,
+  "n_records": 30,
+  "prompt_tokens": 96698,
+  "run_id": "pilot__unified__d0__qwen3-emb__qwen3-1.7b-vllm__t0",
+  "selector": "qwen3-1.7b-vllm",
+  "selector_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+  "total_tokens": 96883,
+  "trial_id": 0,
+  "wall_clock_s": 4.346441
+}
