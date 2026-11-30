@@ -1,0 +1,152 @@
+{
+  "backend": "vllm 0.33.0 (bf16)",
+  "completed_at": "2026-11-30T02:57:15.308428Z",
+  "condition_id": "unified/d0_tags/qwen3-emb",
+  "config": {
+    "base": {
+      "data_paths": {
+        "cache": "cache",
+        "indexes": "indexes",
+        "pools": "pools",
+        "processed": "processed",
+        "raw": "raw",
+        "splits": "splits",
+        "views": "views"
+      },
+      "global_seed": 6983,
+      "k": 10,
+      "retrieval": {
+        "metric_cutoff": 10,
+        "oracle_retriever": "qwen3-emb",
+        "retrievers": {
+          "bm25": {
+            "type": "bm25"
+          },
+          "qwen3-emb": {
+            "batch_size": 16,
+            "embedder": "qwen3-embedding-0.6b",
+            "max_batch_tokens": 16384,
+            "max_seq_length": 8192,
+            "query_instruction": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+            "type": "dense"
+          },
+          "tool-embed": {
+            "batch_size": 16,
+            "embedder": "tool-embed-0.6b",
+            "max_seq_length": null,
+            "query_instruction": null,
+            "type": "dense"
+          }
+        },
+        "top_n": 100
+      },
+      "runs_dir": "runs",
+      "selection": {
+        "card_template": "prompts/card_template.txt",
+        "max_tokens": 64,
+        "system_prompt": "prompts/selector_system.txt",
+        "temperature": 0
+      },
+      "views": {
+        "generation": {
+          "dcon_keep_keys": [
+            "parameters",
+            "required",
+            "required_parameters",
+            "optional_parameters",
+            "doc_arguments",
+            "api_arguments",
+            "inputs",
+            "outputs",
+            "output"
+          ],
+          "example_queries_key": "example_queries",
+          "generator": "qwen3-8b-vllm",
+          "max_tokens": 512,
+          "n_example_queries": 5,
+          "prompts": {
+            "d0_queries": "prompts/gen_example_queries.txt",
+            "d_errfb": "prompts/gen_error_feedback.txt",
+            "d_errfb_guidelines": "prompts/gen_error_feedback_guidelines.txt",
+            "dcon": "prompts/gen_dcon.txt"
+          },
+          "temperature": 0
+        },
+        "padding": {
+          "filler": "This sentence is filler and carries no information.",
+          "key": "padding",
+          "match_view": "dfull"
+        },
+        "profile_fields": {
+          "d0_func": [
+            "function"
+          ],
+          "d0_tags": [
+            "tags"
+          ],
+          "d0_whenlim": [
+            "when_to_use",
+            "limitation"
+          ],
+          "dfull": [
+            "function",
+            "tags",
+            "when_to_use",
+            "limitation"
+          ]
+        }
+      }
+    },
+    "run": {
+      "index_view": "d0_tags",
+      "pool_type": "retrieved",
+      "prompt_view": "d0_tags",
+      "retriever": "qwen3-emb",
+      "selector": "qwen3-8b-vllm",
+      "split": "pilot"
+    }
+  },
+  "config_hash": "2c05ab5f61b2e4cc0bf0aba97579c260c75e3dc526de0385d3d8a9d5e881ec33",
+  "created_at": "2026-11-30T02:56:59.260131Z",
+  "data_hashes": {
+    "pools/retrieved/qwen3-emb/d0_tags/dev.jsonl": "95dce7a2b4e4c92a8d835bda833f583e0a55be7fec9336b41c09cc81d9067cc4",
+    "splits/pilot.jsonl": "7e6b87aab9d21be569769635da8cb6b904b90be8dc9f19765c63f17c19219107",
+    "views/d0_tags.parquet": "8e41103c143cfff2b4fa0cd37c760ed6f3fce7a4aed2a4a4d41a11a85879b849"
+  },
+  "git_commit": "6f54a21694a6a1a069ce167eb5c817318f5edb2f",
+  "git_dirty": false,
+  "hardware": {
+    "machine": "x86_64",
+    "platform": "Linux-5.14.0-570.154.1.el9_6.x86_64-x86_64-with-glibc2.34",
+    "python": "3.12.16"
+  },
+  "models": {
+    "qwen3-8b-vllm": {
+      "backend": "vllm",
+      "backend_version": "0.33.0",
+      "context_length": 32768,
+      "extra_body": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "model_id": "Qwen/Qwen3-8B",
+      "precision": "bf16",
+      "revision": "b968826d9c46dd6066d109eabc6255188de91218"
+    }
+  },
+  "n_expected": 30,
+  "owner": "arathod2",
+  "prompt_hashes": {
+    "prompts/card_template.txt": "e546ed09f441fd6eef4c1e1f49e2b06f0ae59ac0ed6cf260ba707237b4ae95ff",
+    "prompts/selector_system.txt": "3e064a373a2c82ac17b89485cc13d8d0e91bc612a232feeb7bc68a483f029ad6"
+  },
+  "run_id": "pilot__unified__d0_tags__qwen3-emb__qwen3-8b-vllm__t0",
+  "seeds": {
+    "global_seed": 6983
+  },
+  "selector": "qwen3-8b-vllm",
+  "selector_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "status": "complete",
+  "trial_id": 0
+}
