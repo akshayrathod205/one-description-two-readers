@@ -1,0 +1,19 @@
+| selector | condition_id | n_records | n_errors | n_parse_failures | accuracy | recall_at_10 | mean_prompt_tokens | mean_latency_s | wall_clock_s |
+|---|---|---|---|---|---|---|---|---|---|
+| gemini | oracle/d0 | 30 | 0 | 0 | 0.467 | - | 3326.767 | 0.528 | 4.122 |
+| qwen3-1.7b-vllm | oracle/d0 | 30 | 0 | 1 | 0.367 | - | 3168.667 | 1.809 | 4.039 |
+| qwen3-1.7b-vllm | oracle/d0_func | 30 | 0 | 1 | 0.400 | - | 3371.667 | 1.884 | 4.232 |
+| qwen3-1.7b-vllm | oracle/d0_pad | 30 | 0 | 1 | 0.367 | - | 3515.567 | 1.981 | 4.467 |
+| qwen3-1.7b-vllm | oracle/d0_queries | 30 | 0 | 1 | 0.333 | - | 4905.100 | 2.895 | 6.693 |
+| qwen3-1.7b-vllm | oracle/d0_tags | 30 | 0 | 2 | 0.367 | - | 3434.933 | 1.928 | 4.324 |
+| qwen3-1.7b-vllm | oracle/d0_whenlim | 30 | 0 | 1 | 0.367 | - | 3329.533 | 1.669 | 3.699 |
+| qwen3-1.7b-vllm | oracle/dcon | 30 | 0 | 1 | 0.367 | - | 2895.433 | 1.666 | 3.769 |
+| qwen3-1.7b-vllm | oracle/dfull | 30 | 0 | 1 | 0.367 | - | 3731.733 | 2.100 | 4.723 |
+| qwen3-8b-vllm | oracle/d0 | 30 | 0 | 2 | 0.333 | - | 3168.667 | 7.143 | 15.781 |
+| qwen3-8b-vllm | oracle/d0_func | 30 | 0 | 2 | 0.367 | - | 3371.667 | 7.153 | 15.783 |
+| qwen3-8b-vllm | oracle/d0_pad | 30 | 0 | 0 | 0.400 | - | 3515.567 | 7.579 | 16.570 |
+| qwen3-8b-vllm | oracle/d0_queries | 30 | 0 | 1 | 0.367 | - | 4905.100 | 10.544 | 23.970 |
+| qwen3-8b-vllm | oracle/d0_tags | 30 | 0 | 0 | 0.400 | - | 3434.933 | 7.366 | 16.068 |
+| qwen3-8b-vllm | oracle/d0_whenlim | 30 | 0 | 0 | 0.400 | - | 3329.533 | 7.107 | 15.519 |
+| qwen3-8b-vllm | oracle/dcon | 30 | 0 | 1 | 0.400 | - | 2895.433 | 6.611 | 14.465 |
+| qwen3-8b-vllm | oracle/dfull | 30 | 0 | 1 | 0.367 | - | 3731.733 | 8.735 | 18.536 |

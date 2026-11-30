@@ -1,0 +1,23 @@
+| selector | condition_id | n_records | n_errors | n_parse_failures | accuracy | recall_at_10 | mean_prompt_tokens | mean_latency_s | wall_clock_s |
+|---|---|---|---|---|---|---|---|---|---|
+| gemini | unified/d0/bm25 | 30 | 0 | 5 | 0.267 | 0.367 | 4389.100 | 0.617 | 4.865 |
+| qwen3-1.7b-vllm | unified/d0/bm25 | 30 | 0 | 1 | 0.267 | 0.367 | 4298.933 | 2.529 | 5.632 |
+| qwen3-1.7b-vllm | unified/d0/qwen3-emb | 30 | 0 | 1 | 0.267 | 0.400 | 3223.267 | 1.955 | 4.346 |
+| qwen3-1.7b-vllm | unified/d0_func/bm25 | 30 | 0 | 2 | 0.233 | 0.400 | 5112.067 | 3.187 | 6.947 |
+| qwen3-1.7b-vllm | unified/d0_func/qwen3-emb | 30 | 0 | 0 | 0.300 | 0.433 | 3272.400 | 1.984 | 4.307 |
+| qwen3-1.7b-vllm | unified/d0_tags/bm25 | 30 | 0 | 0 | 0.233 | 0.400 | 5198.667 | 3.228 | 6.989 |
+| qwen3-1.7b-vllm | unified/d0_tags/qwen3-emb | 30 | 0 | 0 | 0.267 | 0.400 | 3311.633 | 1.977 | 4.235 |
+| qwen3-1.7b-vllm | unified/d0_whenlim/bm25 | 30 | 0 | 0 | 0.267 | 0.367 | 5229.100 | 3.341 | 7.127 |
+| qwen3-1.7b-vllm | unified/d0_whenlim/qwen3-emb | 30 | 0 | 1 | 0.267 | 0.400 | 3343.533 | 1.947 | 4.257 |
+| qwen3-1.7b-vllm | unified/dfull/bm25 | 30 | 0 | 1 | 0.233 | 0.400 | 6296.200 | 4.549 | 9.807 |
+| qwen3-1.7b-vllm | unified/dfull/qwen3-emb | 30 | 0 | 3 | 0.267 | 0.433 | 3659.833 | 2.157 | 4.690 |
+| qwen3-8b-vllm | unified/d0/bm25 | 30 | 0 | 2 | 0.300 | 0.367 | 4298.933 | 9.618 | 21.156 |
+| qwen3-8b-vllm | unified/d0/qwen3-emb | 30 | 0 | 0 | 0.300 | 0.400 | 3223.267 | 7.341 | 16.137 |
+| qwen3-8b-vllm | unified/d0_func/bm25 | 30 | 0 | 3 | 0.300 | 0.400 | 5112.067 | 11.693 | 25.449 |
+| qwen3-8b-vllm | unified/d0_func/qwen3-emb | 30 | 0 | 1 | 0.333 | 0.433 | 3272.400 | 7.526 | 16.170 |
+| qwen3-8b-vllm | unified/d0_tags/bm25 | 30 | 0 | 1 | 0.300 | 0.400 | 5198.667 | 11.769 | 25.580 |
+| qwen3-8b-vllm | unified/d0_tags/qwen3-emb | 30 | 0 | 1 | 0.300 | 0.400 | 3311.633 | 7.454 | 15.938 |
+| qwen3-8b-vllm | unified/d0_whenlim/bm25 | 30 | 0 | 2 | 0.300 | 0.367 | 5229.100 | 12.724 | 27.554 |
+| qwen3-8b-vllm | unified/d0_whenlim/qwen3-emb | 30 | 0 | 2 | 0.300 | 0.400 | 3343.533 | 7.540 | 16.431 |
+| qwen3-8b-vllm | unified/dfull/bm25 | 30 | 0 | 2 | 0.267 | 0.400 | 6296.200 | 16.384 | 35.030 |
+| qwen3-8b-vllm | unified/dfull/qwen3-emb | 30 | 0 | 3 | 0.300 | 0.433 | 3659.833 | 8.404 | 17.720 |

@@ -36,8 +36,6 @@ from odtr.contracts import (
     ResultRow,
     RunManifest,
     RunRecord,
-    ViewRow,
-    read_parquet,
     write_csv,
 )
 
@@ -115,7 +113,7 @@ def analyze(
     write_csv(out / "run_registry.csv", registry, RegistryRow)
     write_csv(out / "scores.csv", scores, ResultRow)
     pilot = write_pilot_outputs(
-        runs, out, seed=load_base()["global_seed"], tool_names=d0_tool_names()
+        runs, out, seed=load_base()["global_seed"], tool_names=load_tool_names()
     )
     complete = sum(r.status == "complete" for r in registry)
     typer.echo(f"registry: {len(registry)} runs ({complete} complete); scores: {len(scores)} rows")
@@ -186,19 +184,29 @@ def metric_check_sample(
     return random.Random(seed).sample(records, n)
 
 
-def d0_tool_names() -> dict[str, str] | None:
-    """tool_id -> name from the `d0` view (S-3), so the sheet can show the gold tools' names.
+def load_tool_names() -> dict[str, str] | None:
+    """tool_id -> name from the description views (S-3) in the data root, so the sheet can show
+    the gold tools' names.
 
-    Return None when `ODTR_DATA_ROOT` is not set or the view is not built: the names only help
-    the person filling in the sheet, and `analyze` must still run on logs alone.
+    Names are the same in every view (Rule 8), so every view file found is read and merged:
+    `d0` covers the whole catalog, and the pilot's generated views (copied in by
+    `make pilot-inputs`) cover every tool in the pilot pools. Only the two name columns are
+    read, so this stays fast on the full catalog.
+
+    Return None when `ODTR_DATA_ROOT` is not set or holds no views: the names only help the
+    person filling in the sheet, and `analyze` must still run on logs alone.
     """
+    import pyarrow.parquet as pq
+
     try:
-        path = data_path("views") / "d0.parquet"
+        views_dir = data_path("views")
     except ConfigError:  # ODTR_DATA_ROOT is not set
         return None
-    if not path.exists():
-        return None
-    return {view.tool_id: view.name for view in read_parquet(path, ViewRow)}
+    names: dict[str, str] = {}
+    for path in sorted(views_dir.glob("*.parquet")):
+        table = pq.read_table(path, columns=["tool_id", "name"])
+        names.update(zip(table["tool_id"].to_pylist(), table["name"].to_pylist(), strict=True))
+    return names or None
 
 
 def write_metric_check_sheet(
