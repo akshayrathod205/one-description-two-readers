@@ -47,12 +47,17 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Owner: WS-A
 - Decision:
   - **FP3 pilot:** Qwen3-8B in bf16 on vLLM on NCSA Delta (`qwen3-8b-vllm` in the `generator` group of `configs/models.yaml`: Hugging Face revision `b968826d9c46dd6066d109eabc6255188de91218`, vLLM 0.33.0).
-    - It generates `d0_queries` and `dcon` only for the tools in WS-B's pilot tool list (`results/pilot/pilot_tools.json`, 424 tools in v1).
+    - It generates `d0_queries` and `dcon` only for the tools in WS-B's pilot tool list (`results/pilot/pilot_tools.json`: 683 tools in v2; v1 had 424 and was never generated).
     - Decoding: temperature 0, `max_tokens` 512, thinking off (`chat_template_kwargs: {enable_thinking: false}`), no retries.
+    - Ran on Delta, job 24764394 (2026-11-30): `dcon` 683/683, `d0_queries` 679/683.
+    - **The 4 `d0_queries` tools cut at `max_tokens` stay failures** (2026-11-30), with no retry and no higher limit for them, because Rule 5 fixes `max_tokens`. No pilot run needs them (they are not in the oracle pool). Listed in `docs/data_audit.md` §9.
+  - **Before full-catalog generation:**
+    - Choose a policy for tools whose output is cut. About 0.6% in the pilot, so about 250 tools per view; Rule 8 needs the same tools in every view. Options: a higher `max_tokens` for every tool, or the `d0` text as the recorded fallback.
+    - Revise `prompts/gen_dcon.txt`. The pilot `dcon` adds a not-use clause to 97% of tools, often unsupported by the documentation (audit §9). A prompt change is logged here.
   - **Local runs:** `qwen3-8b` (Ollama, 4-bit) is pinned for local runs and dry runs only. Its output is never committed as a pilot view.
   - **Full-catalog generation:** the generator is chosen after FP3.
 - Why: Delta became available (DEC-1), and the same weights in full precision are closer to what FP4 will use than a 4-bit local model. It is also the model WS-C serves for the 8B selector, so the pin is shared.
-- Date: 2026-11-27 (was: local Qwen3-8B on Ollama, proposed 2026-11-17)
+- Date: 2026-11-27 (was: local Qwen3-8B on Ollama, proposed 2026-11-17); pilot run and the failure decision added 2026-11-30
 
 ## DEC-6: Selector whose dev failures feed the error-feedback rewrite
 - Status: open (after FP3)

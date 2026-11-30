@@ -54,7 +54,7 @@ Every view is the tool's ToolRet JSON document plus extra keys, serialized the w
 
 `d0_pad` controls for length. Comparing `dfull` with `d0_pad` on the oracle pool separates the effect of the profile's content from the effect of its length.
 
-The generated views (`d0_queries`, `dcon`) are produced for the pilot tools only, on local Qwen3-8B. Their generation prompts receive only the tool's documentation, and every prompt is checked against all split queries before it is sent. One catalog document contains a test query's text verbatim; it is logged rather than removed.
+The generated views (`d0_queries`, `dcon`) are produced for the pilot tools only, by Qwen3-8B (bf16, vLLM on NCSA Delta, temperature 0). `dcon` covers all 683 pilot tools. `d0_queries` covers 679: four outputs were cut at the fixed token limit and are kept as failures (no retries); none is in a pool used with that view. In a 30-tool review per view, 27 of 30 `d0_queries` and 24 of 30 `dcon` texts describe the tool faithfully. But `dcon` adds a "should not be used" clause to 97% of tools, often one the documentation does not support, so the pilot's `dcon` results mix concision with invented negative guidance. Their generation prompts receive only the tool's documentation, and every prompt is checked against all split queries before it is sent. One catalog document contains a test query's text verbatim; it is logged rather than removed.
 
 ## Not in FP3
 

@@ -41,13 +41,19 @@ def export_view(
     tools: list[ToolRow],
     wanted: list[str],
     dest: Path,
+    allow_failed: bool = False,
 ) -> dict[str, Any]:
     """Copy a generated view and its generation log into the committed pilot folder:
     `dest/data/views/{view}.parquet`, which `make pilot-inputs` copies into `$ODTR_DATA_ROOT`,
     and `dest/logs/views/{view}.jsonl`, the record of prompts and outputs (kept out of
     `data/` so `pilot-inputs` doesn't copy it). Refuses if any wanted tool is missing, since
     the runner refuses a pool tool missing from its prompt view (Rule 8 pilot check), or if a
-    row's tool ID or name is not the catalog's (Rule 8)."""
+    row's tool ID or name is not the catalog's (Rule 8).
+
+    With `allow_failed`, a listed tool may be missing if its last logged call failed (Rule 5: no
+    retries); the export then lists those tools under `failed`. A listed tool that was never
+    called still refuses. Use it only when no run needs the failed tools in its prompt view: the
+    runner's own Rule 8 check still refuses any run whose pool holds one."""
     src = views_dir / f"{view_id}.parquet"
     log = views_dir / "logs" / f"{view_id}.jsonl"
     if not src.exists() or not log.exists():
@@ -58,10 +64,14 @@ def export_view(
     if renamed:
         raise ValueError(f"{view_id}: tool IDs or names not in the catalog (Rule 8): {renamed[:5]}")
     missing = [t for t in wanted if t not in {r.tool_id for r in rows}]
+    logged_failures = _failed_in_log(log) if allow_failed and missing else set()
+    failed = [t for t in missing if t in logged_failures]
+    missing = [t for t in missing if t not in failed]
     if missing:
         raise ValueError(
             f"{view_id}: {len(missing)} of {len(wanted)} listed tools have no generated text, "
-            f"e.g. {missing[:5]}. Rerun `odtr views generate` (add --retry-failed for failures)."
+            f"e.g. {missing[:5]}. Rerun `odtr views generate` (add --retry-failed for failures"
+            ", or export with --allow-failed to record logged failures)."
         )
     out_view = dest / "data" / "views" / f"{view_id}.parquet"
     out_log = dest / "logs" / "views" / f"{view_id}.jsonl"
@@ -77,7 +87,19 @@ def export_view(
         "view_sha256": sha256(out_view),
         "log_file": str(out_log),
         "log_sha256": sha256(out_log),
+        "failed": failed,
     }
+
+
+def _failed_in_log(log: Path) -> set[str]:
+    """Tools whose last record in a generation log is a failure."""
+    last: dict[str, bool] = {}
+    with Path(log).open(encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                record = json.loads(line)
+                last[record["tool_id"]] = bool(record.get("ok"))
+    return {tool for tool, ok in last.items() if not ok}
 
 
 def _cell(text: str, limit: int = 300) -> str:
