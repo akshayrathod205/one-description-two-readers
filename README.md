@@ -6,11 +6,20 @@ The technical spec is `PLAN.md`. Who owns what, the milestones, and the handoffs
 
 ## Setup
 
+### Requirements
+
+- **Python 3.12 and [uv](https://docs.astral.sh/uv/).** uv downloads Python 3.12 itself if needed.
+- **Core packages**, pinned in `pyproject.toml` and `uv.lock` and installed by `make setup`. These are enough for the tests, the fixture pipeline, the analysis (`make analyze`), and selector runs against an endpoint.
+- **Retrieval packages (optional),** only to rebuild indexes and pools: FAISS, Pyserini and sentence-transformers. Install them with `uv sync --extra retrieval` in place of `make setup`; a later plain `uv sync` removes them again. BM25 (Pyserini) also needs **JDK 21** with `JAVA_HOME` set. The dense retriever doesn't need Java, and a GPU makes it much faster. The pilot pools are committed under `results/pilot/data/`, so rerunning the pilot doesn't need this step.
+- **A selector endpoint (optional),** only to run conditions: an OpenAI-compatible server, either Ollama locally or vLLM on a GPU (`docs/serving.md`). The API model needs a Gemini API key, which goes in `.env`.
+
+### Steps
+
 1. Install uv: https://docs.astral.sh/uv/getting-started/installation/
 2. Clone the repo and run:
 
    ```bash
-   make setup               # creates .venv with Python 3.12 and installs everything
+   make setup               # creates .venv with Python 3.12 and installs the core packages
    make test                # runs the tests
    make lint                # checks style
    make pipeline-fixtures   # runs the whole pipeline on toy fixtures (CPU, no network, seconds)
