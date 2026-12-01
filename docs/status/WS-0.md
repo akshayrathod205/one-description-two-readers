@@ -1,5 +1,6 @@
 # Status — WS-0 (Integration and bootstrap)
 Last updated: 2026-11-28 by Akshay (Claude Code session)
+Edited 2026-11-30 by Ganesh (FP3 cleanup PR `ws-b/fp3-cleanup`): status brought up to date; nothing else changed.
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -8,19 +9,14 @@ Last updated: 2026-11-28 by Akshay (Claude Code session)
   - PR #2: draft contracts S-1 to S-7, fixtures, stage stubs, `make pipeline-fixtures` in CI.
 - Part 3 merged (PR #3): README setup and branch workflow, names table, `CODEOWNERS` active.
 - FP3 replanning merged (PR #4): FP3 sections in `PLAN.md`, `TEAM.md` and the workstream files; `make pilot-inputs`.
-- HO-0 is **not yet delivered**. See In progress.
+- **HO-0 (FP3 scope)** merged in PR #9 (2026-11-26): the `pilot` split, the S-6 review fields, LF line endings for seam files and manifests.
 
 ## In progress
-- **HO-0 (FP3 scope)**, in the PR from `ws-c/fp3-sprint`, together with WS-C's HO-4 and HO-5:
-  - the `pilot` split in `contracts.Split` and `RunConfig.split`;
-  - the S-6 review: `finish_reason`, `prompt_hashes`, `git_dirty` (details in `docs/status/WS-C.md`);
-  - seam files and manifests now always written with LF line endings (`contracts.py`, `manifest.py`), so hashes match on Windows and macOS. This fixes the splits manifest mismatch WS-B found (`a206f565…` on Windows vs `e8fdd0d5…` on macOS).
-  - Needs sign-off from WS-A, WS-B and WS-D. WS-D hasn't reviewed S-7 and follows the S-6 schema as drafted.
-- The branch has `origin/main` merged in (2026-11-21). Follow-ups in that PR: the fixture split sizes pass `--pilot-per-category 1` (WS-A asked for this), and so does one WS-A test, `tests/test_views.py`.
+- FP3 submission: make the repo public, build the zip, submit the zip and the report PDF (one person).
 - FP3 handoff status is tracked in the `TEAM.md` §3 sprint table (Status column).
 
 ## Blocked
-- HO-0 sign-off from the other three members.
+- Nothing.
 
 ## Done (internal, not handoffs)
 - Workstreams assigned: WS-A Samarth (@sam-is-in-the-states), WS-B Ganesh (@Ganesh-U), WS-C Akshay (@akshayrathod205), WS-D Ackshay (@Ackshay206). Akshay is also WS-0.
@@ -44,8 +40,7 @@ Last updated: 2026-11-28 by Akshay (Claude Code session)
 - WS-0 tasks:
   - **Progress report for Mon 23:** collect each owner's done / running / open list (the `TEAM.md` §3 Status column is the starting point);
   - README: how to get the data, run each condition, and get the metric summaries (by Nov 23);
-  - `fp3_report.md`: only WS-A's "Tasks and data" exists. Name who assembles the PDF (by Nov 23);
-  - before submitting: make the repo public, check that no keys or data are in it (PR #5 force-added 84 raw-data files, 33 MB, under `/data/`; WS-B flagged it as against Rule 10), and build the zip.
+  - before submitting: make the repo public, check that no keys or data are in it (PR #5 force-added 84 raw-data files, 33 MB, under `/data/`; untracked in the FP3 cleanup PR, 2026-11-30), and build the zip.
 - Decisions still "proposed" in `docs/decisions.md`: DEC-3, DEC-7, DEC-8, DEC-9, DEC-12, DEC-13. Change them to "decided" once the team confirms.
 - `docs/data_audit.md` exists now (WS-A).
 - DEC-10 (FP4 trace release, WS-D): `PLAN.md` §5 still lists "a Hugging Face dataset" as an option. Hugging Face was dropped only for file sharing (DEC-13). Revisit with the team when DEC-10 comes up after FP3.

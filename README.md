@@ -74,6 +74,43 @@ Every command goes through the `odtr` CLI. The `Makefile` wraps the common ones:
 
 `make freeze` is for the team only, after the all-member sign-off (`PLAN.md` §3, Rule 4).
 
+## Reproduce the FP3 pilot
+
+The pilot runs 22 conditions per selector on the 30 `pilot` queries (`configs/matrix.yaml`, block `pilot`). Its records are committed, so the metric summaries can be rebuilt without a GPU.
+
+**Get the metric summaries from the committed records** (no data or model needed):
+
+```bash
+make analyze RUNS=results/pilot/runs OUT=results/pilot
+```
+
+This writes `pilot_unified.md`, `pilot_oracle.md`, `pilot_split.md` (accuracy, parse failures, Recall@10, tokens, latency and wall-clock per condition), `pilot_scores.csv`, `run_registry.csv`, and the metric-check sheet `metric_check.csv`. They match the committed copies exactly.
+
+**Sample run records:** each of the 46 runs is a directory in `results/pilot/runs/<run_id>/`. It holds `records.jsonl` (one record per query: candidates, raw output, parsed tool, `correct`, tokens, latency), `manifest.json` (resolved config, model revisions, data and prompt hashes, hardware) and `summary.json`. Run IDs read `pilot__<block>__<views>__[<retriever>__]<selector>__t<trial>`.
+
+**Run a condition yourself:**
+
+1. Set up the repo (see Setup), get the raw data, and build it: `make data views`.
+2. Copy the committed pilot pools and generated views into your data root: `make pilot-inputs`.
+3. Start an endpoint for the selector and set `BASE_URL` and `API_KEY` in `.env` (`docs/serving.md`: Ollama locally, vLLM on a GPU; for Gemini, `GEMINI_BASE_URL` and `GEMINI_API_KEY`).
+4. Write the block's run configs. A condition is one small YAML file with six keys: `index_view`, `prompt_view`, `retriever`, `pool_type`, `selector`, `split`.
+
+   ```bash
+   uv run odtr selection expand --block pilot --selector qwen3-8b-vllm --out runs/configs
+   ```
+
+5. Run one condition, or the whole block. Both resume where they stopped:
+
+   ```bash
+   make run RUN=runs/configs/qwen3-8b-vllm__oracle__d0.yaml        # one condition
+   uv run odtr selection run-block --block pilot --selector qwen3-8b-vllm --concurrency 16
+   uv run odtr selection plan --block pilot --selector qwen3-8b-vllm   # what is done or left, no model needed
+   ```
+
+6. Summarize: `make analyze RUNS=runs OUT=results/my_pilot`.
+
+To try the pipeline without a model, set `selector: mock` in a run config. The mock is a deterministic stand-in, and its runs are never reported. Selector names come from `configs/models.yaml`: `qwen3-8b-vllm` and `qwen3-1.7b-vllm` (bf16 on vLLM, used for the pilot), `qwen3-8b` and `qwen3-1.7b` (4-bit on Ollama, for local development), and `gemini`.
+
 ### On Windows (PowerShell)
 
 PowerShell has no `make` unless you install one, and it does not read `.env`. Set the data root in each new window, then use the commands `make` wraps:

@@ -1,18 +1,18 @@
 # Status — WS-D (Scoring, analysis, and decoupled views)
 Last updated: 2026-11-30 by Ackshay (Claude Code session, pilot analysis)
+Edited 2026-11-30 by Ganesh (FP3 cleanup PR `ws-b/fp3-cleanup`): status brought up to date; nothing else changed.
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
-- **HO-13 (FP3 scope)**, on `ws-d/pilot-analysis` (true once merged): `make analyze` on the pilot records (HO-9).
+- **HO-13 (FP3 scope)**, merged in PR #27 (2026-11-30): `make analyze` on the pilot records (HO-9).
   - Outputs in `results/pilot/`: `run_registry.csv`, `scores.csv`, `pilot_scores.csv`, `pilot_unified.md`, `pilot_oracle.md`, `pilot_split.md`, and `metric_check.csv` (20 records, gold names filled in).
   - 46 complete runs, 1,380 records. `odtr contracts check --runs results/pilot/runs --results results/pilot`: 140 seam files valid.
   - To reproduce: `make pilot-inputs` and `make analyze RUNS=results/pilot/runs OUT=results/pilot`, both with `ODTR_DATA_ROOT` set. The sheet is never rewritten.
-  - `docs/pilot.md` is still to write; see In progress.
+  - `docs/pilot.md` filled in from these tables (FP3 cleanup PR, 2026-11-30).
 - Earlier: analysis skeleton (PR #10), synthetic logs and scoring (PR #11), pilot outputs (PR #12).
 
 ## In progress
-- **The metric check:** a person fills in `human_correct` in `results/pilot/metric_check.csv` (instructions in `docs/pilot.md` §4). Only 1 of the 20 sampled records is correct by the code, so the check mostly tests the "incorrect" verdicts. Say so in the report.
-- **`docs/pilot.md` and the report's "Pilot results"**, from the generated tables and the findings below.
+- **The metric check: done** (2026-11-30). Ganesh filled in `human_correct` in `results/pilot/metric_check.csv`; agreement with the code is 20/20 (`docs/pilot.md` §4).
 - Tool names on the sheet now come from any view in the data root (`report.load_tool_names`), not only `d0`. The pilot data root holds only the generated views (`make pilot-inputs`), and names are the same in every view (Rule 8).
 - **Still skeleton**: `src/odtr/analysis/stats.py` (15 `todo` tests), after FP3.
 

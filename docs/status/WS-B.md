@@ -1,5 +1,5 @@
 # Status — WS-B (Retrieval and pools)
-Last updated: 2026-11-29 by Ganesh (Claude Code session)
+Last updated: 2026-11-30 by Ganesh (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -12,15 +12,16 @@ Last updated: 2026-11-29 by Ganesh (Claude Code session)
   - Gold injected in 171/300 dev pools (57.0%), and in 18 of the 30 pilot queries. The per-category rates are in `docs/replication.md` §7.
 - **Pilot tool list v2:** `results/pilot/pilot_tools.json`, 683 tools from all 11 dev pool files (BM25, Qwen3, oracle), on main since 2026-11-28.
   - It is a superset of v1 (424 tools, on main since 2026-11-20), so WS-A has 259 new tools to generate for.
-- **Coverage:** these pools are everything the 22 pilot runs per selector need from retrieval. Get them with `make pilot-inputs`.
-  - 18 runs can start now.
-  - 4 also need WS-A's generated views (HO-7): the oracle `d0_queries` and `dcon` runs, and the two split cells with prompt view `dcon`.
+- **Coverage:** these pools are everything the 22 pilot runs per selector needed from retrieval. All 22 ran for both selectors (HO-9), and the pilot's Recall@10 matches these pools' gold-hit counts exactly.
+- **FP3 report section "Retrieval and pools"** and DEC-3 decided: merged 2026-11-29 (PR from `ws-b/fp3-report-section`). The section is folded into the submitted FP3 report.
 
 ## In progress
-- Branch `ws-b/fp3-report-section`:
-  - the FP3 report section "Retrieval and pools", with WS-B's readiness lines, added to `fp3_report.md` after WS-A's section;
-  - DEC-3 marked decided;
-  - this status file.
+- Branch `ws-b/fp3-cleanup` (FP3 submission cleanup, with the team's files listed in the PR):
+  - README section "Reproduce the FP3 pilot" (metric summaries, sample records, running a condition or a block);
+  - `docs/pilot.md` filled in from the committed tables;
+  - `fp3_report.md` and the assignment template `FP3_ Harness.pdf` removed (superseded by the submitted report);
+  - the 84 raw-data files under `data/` untracked (Rule 10);
+  - status files of WS-0, WS-A and WS-D brought up to date.
 
 ## Blocked
 - Nothing for FP3.
@@ -46,6 +47,6 @@ Last updated: 2026-11-29 by Ganesh (Claude Code session)
 - **The oracle is frozen (Rule 2).** Do not rerun `odtr pools build-oracle` for dev. A change needs a team decision and a new digest.
 - DEC-3 is marked decided (WS-B owns the entry; `TEAM.md` §2).
 - The Delta archives and logs are kept outside the repo, in `fp3_progress_report/embeddings/`.
-- Report section "Retrieval and pools" is drafted in `fp3_report.md`. If numbers change, its sources are `docs/replication.md` §5–§7. Whoever assembles the PDF may move the readiness lines to the shared readiness section.
+- The FP3 report's retrieval numbers come from `docs/replication.md` §5–§7; if they change, update both.
 - After FP3: the replication gate, DEC-4, Tool-Embed, test pools, the BM25 library question (`docs/replication.md` §4).
 - Use a PR for every change to main.
