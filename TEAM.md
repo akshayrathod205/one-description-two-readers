@@ -87,66 +87,59 @@ The owner researches the option, writes the entry in `docs/decisions.md`, and ge
 | DEC-8 padding scheme | WS-A |
 | DEC-9 parse rule | WS-C (team; fixed after the DEC-6 run, formally frozen at M4) |
 | DEC-10 trace hosting | WS-D |
-| DEC-11 agentic scope | WS-0 (asks the instructor; team decides; parked until after FP3) |
+| DEC-11 agentic scope | WS-0 (team decides; after the FP4 core runs) |
 | DEC-12 FP3 pilot scope | team |
 | DEC-13 how data moves between members | team |
+| DEC-14 more open-weight selector families | WS-C (team; after the FP4 core runs) |
 
 ---
 
 ## 3. Milestones
 
-The FP3 sprint comes first. After FP3, the deferred parts of M1–M4 continue. Map the weeks onto the FP4 due date once the team confirms it.
+The FP4 sprint is the current priority. FP3 was submitted on November 30 (the record is below the sprint). M0–M6 still describe the full study: the FP4 sprint finishes the parts of M3–M6 that are still open, in dated steps.
 
-### FP3 sprint (November 17–23; compute-blocked work until November 30) — the current priority
+### FP4 sprint (December 4–11; FP4 due Wednesday, December 16) — the current priority
 
-**The team aims to finish FP3 by Monday, November 23.** That day the professor expects a progress report on everything completed. The official deadline was extended to November 30 (announced November 21): anything still waiting on compute by November 23 is named in the report and finished by November 30. The ACCESS allocation is requested, and the professor knows. FP3 asks for a working harness and a small pilot (`PLAN.md` Phase 9), not the full experiment or the freeze. Until FP3 is submitted, everyone works from the **FP3 sprint** section at the top of their workstream file. M1–M6 below still describe the full study. The sprint pulls a slice of M1–M4 forward and moves the rest to after FP3; nothing is dropped.
+**FP4 is due Wednesday, December 16. The team aims to finish by Friday, December 11**, and keeps December 12–15 as buffer. FP4 is the paper (at most eight pages, in the professor's Overleaf template) and the public repository that reproduces it. The plan, in four steps:
 
-What FP3 needs:
-- Contracts reviewed and frozen, including the new `pilot` split (HO-0).
-- Real data, the splits, and the `pilot` split: 30 dev queries, 10 per category.
-- The six static views for the whole catalog. `d0_queries` and `dcon` only for the tools in the pilot pools (the Rule 8 pilot exception).
-- BM25 and Qwen3-Embedding-0.6B over the static index views, plus retrieved and oracle pools for dev.
-- The selector client, parser, and runner, against local Ollama (Qwen3-8B and Qwen3-1.7B, 4-bit), plus a small Gemini check.
-- Scoring on the pilot records, a hand-check of 20 records, and `docs/pilot.md`.
-- A README that explains how to run each condition. The report as a PDF, and the repo as a zip with sample records in `results/pilot/`.
+1. **Code complete by Sunday, December 6.** Every code change any FP4 run needs is merged: the fixes from `docs/pilot.md` §6, the FP4 run blocks, the Delta jobs, and the statistics.
+2. **Views, pools, tuning and the freeze, Monday 7 to Wednesday 9.** Full-catalog generation, the new indexes, the test pools, prompt tuning, the DEC-6 run and `d_errfb`, then the freeze (HO-14) on Wednesday morning.
+3. **Full runs, Wednesday 9 to Thursday 10** (`PLAN.md` Phase 10).
+4. **Analysis and paper, Thursday 10 to Friday 11.** `make analyze` on the test runs; the team writes the paper together in Overleaf, each owner writing the subsections in the `TEAM.md` §2 table.
 
-What waits until after FP3:
-- the Tool-REX replication gate (E-B1) and Tool-Embed-0.6B;
-- full-catalog generation, prompt tuning (E-C1), the DEC-6 run, and `d_errfb`;
-- the bootstrap, McNemar, fixed/broken, decomposition, and trend analyses;
-- the GPU backend (DEC-1) and the freeze.
+**Delta.** Only Akshay can log in (Duo), so he submits every GPU job. Each owner makes their step runnable as one documented command, checks the dry run, and checks the outputs when they come back. Following the professor's FP3 feedback, every GPU job is split into jobs under 60 minutes, which the interactive partition (`gpuA40x4-interactive`) accepts. The interactive partition starts sooner but is billed at twice the rate of `gpuA40x4` (1000 against 500 per GPU, checked 2026-11-29). So it is used for short jobs on the critical path (generation pilot, prompt tuning, the DEC-6 run), and the long batches run on `gpuA40x4`, still in jobs under 60 minutes, which also start sooner there (backfill). The runner and generation are resumable, so a long block is a chain of short jobs.
 
-**Sprint handoffs.** These use the same IDs as the register in §7, scoped down for FP3. Record them under Delivered as "HO-n (FP3 scope)"; the full version is still owed later.
+**Compute budget.** About 23 GPU-hours, against about 78 left on the shared account: selection for the three Qwen3 sizes about 9 h, generation (`d0_queries`, `dcon`, `d_errfb`) about 10 h, embeddings about 3 h, prompt tuning and the DEC-6 run about 1 h. Sources: `docs/pilot.md` §7 and the FP3 jobs.
 
-The due dates below are the original ones and have slipped; the aim was everything by Mon 23, with compute-blocked work by November 30. GPU jobs run on NCSA Delta, submitted by Akshay (DEC-1). Status as of Thu 26 (WS-0 keeps this column current; each owner's `docs/status/` file has the details).
-
-| Due | Handoff | From → to | FP3 scope | Status (Thu 26) |
+| Date | Handoff | From → to | What | Status (Fri 4) |
 |---|---|---|---|---|
-| Wed 18 | HO-0 | WS-0 → all | contracts reviewed by all four, `pilot` split added, frozen | Merged (PR #9): `pilot` split, S-6 review, LF line endings. "Frozen" means agreed for FP3; the hash freeze is HO-14 |
-| Wed 18 | HO-4 | WS-C → WS-A | local Ollama endpoint and `docs/serving.md` (used for generation) | Merged (PR #9). Delta vLLM entries in progress on `ws-c/integration-fixes` |
-| Wed 18 | HO-2 | WS-A → all | processed data; `dev`, `test`, `api_subset`, and `pilot` splits | On main; `make data` writes all four splits, `pilot` with 30 queries |
-| Thu 19 | HO-3 | WS-A → WS-B, WS-C | the six static views, whole catalog | On main |
-| Thu 19 | HO-5 | WS-C → all | runner working against Ollama; pilot run configs | Merged (PR #9). End-to-end run on real data done 2026-11-26; two fixes (prompt cut-off, signature names) on `ws-c/integration-fixes` |
-| Thu 19 | pilot tool list | WS-B → WS-A | IDs of the tools in the pilot queries' pools (BM25 first, dense when ready), so generation can start | v1 on main (424 tools, BM25 pools). v2 after the Qwen3 and oracle pools |
-| Fri 20 | HO-6 + HO-8 | WS-B → WS-A, WS-C, WS-D | dev oracle pools (frozen) and dev retrieved pools for the static index views, committed to `results/pilot/`; no replication gate | BM25 part on main (5 dev pools). Qwen3 embeddings for all 5 views: Akshay runs them on Delta and sends WS-B the cache; WS-B then builds the Qwen3 pools and the oracle |
-| Fri 20 | HO-7 | WS-A → WS-C | `d0_queries` and `dcon` for the pilot tools, committed to `results/pilot/` | Not started. WS-A to connect `views generate` to the endpoint and read `pilot_tools.json`; Akshay then runs it on Delta |
-| Sat 21 | HO-9 | WS-C → WS-D | pilot records in `results/pilot/runs/` | Waiting on HO-6 + HO-8, HO-7 and the Delta job scripts |
-| Sat 21 | HO-13 | WS-D → all | `make analyze` on the pilot records, pilot tables, `docs/pilot.md` | Code merged (PRs #10–#12); works on the 2026-11-26 test records. Waiting on HO-9 |
+| Sun 6 | code complete | all | every FP4 code change merged; `make test lint pipeline-fixtures` green; the Delta dry run passes | open |
+| Sun 6 | HO-6 (test oracle) | WS-B → WS-C, WS-D | test oracle pool frozen (from the existing Qwen3 `d0` cache) and `d0` replication (E-B1 Part 1) for BM25 and Qwen3 | open |
+| Mon 7 | HO-10 | WS-C → WS-A | DEC-6 failures: `d0` prompt view, dev oracle pool, tuned prompt (E-C1 first) | open |
+| Mon 7 | HO-7 | WS-A → WS-B | full-catalog `d0_queries` and `dcon` (generation pilot reviewed first) | open |
+| Tue 8 | HO-8 | WS-B → all | every view except `d_errfb` indexed with BM25, Qwen3 and Tool-Embed; test retrieved pools; E-B1 Part 2 | open |
+| Tue 8 | HO-11 | WS-A → WS-B | `d_errfb` for the whole catalog | open |
+| Wed 9 | HO-12 | WS-B → all | `d_errfb` indexed, with its test pools | open |
+| Wed 9 | HO-14 | team → all | freeze: `configs/FROZEN.json` merged, all-member sign-off | open |
+| Thu 10 | full runs | Akshay (submits), block owners (check) | the four blocks of `PLAN.md` Phase 10, test split; API block on `api_subset` | open |
+| Thu 10 | HO-13 | WS-D → all | `make analyze` on the test runs: H1–H3 tables, statistics, figures | open |
+| Fri 11 | paper | all | full draft in Overleaf; repo public with the reproduce steps in the README | open |
 
-**Mon 23.** Everything is done by then if possible. Each owner lists what is done and what is still open; anything open because of compute is named as such and finished by November 30. Nothing is cut from the pilot. (This replaces the earlier Friday cutoff.)
+**Sync on Sunday, December 6.** Each owner confirms code complete. If anything slips, the team applies the cut order below, in order, instead of moving the freeze.
 
-**Who runs the pilot.** WS-C runs every pilot run on one machine, following the README. If WS-C's laptop has less than 16 GB of RAM, the member with the most RAM runs the same commands.
+**Cut order if the schedule slips** (proposed; the team confirms on Sunday):
+1. Qwen3-4B: keep Qwen3-1.7B and 8B, which still answer RQ2.
+2. `d_errfb`: report it as future work.
+3. Tool-Embed-0.6B: keep BM25 and Qwen3-Embedding-0.6B.
+4. The API block: run it on oracle `d0` and the RQ3 cells only.
 
-**Report sections** (proposed; the team names the person who assembles the PDF):
+**After the core runs (extensions, not in the sprint).** The professor's FP3 feedback suggests other open-weight families (for example Gemma or Nemotron) to test whether the results generalize (DEC-14), and the team wants an agent-loop evaluation (DEC-11). Both start only after the full runs are in, and are reported separately from the controlled study.
 
-| Section | Writer |
-|---|---|
-| GitHub link, changes since FP2, system and conditions (with the architecture diagram, model IDs, settings) | WS-C / WS-0 |
-| Tasks and data | WS-A |
-| Retrieval and pools | WS-B |
-| Logging and metrics; pilot results | WS-D |
-| Readiness assessment | everyone, 2–3 lines each |
-| Plan for FP4 (runs, time, cost, dates) | WS-C and WS-D |
+**Paper sections** (the `TEAM.md` §2 table): Introduction and Related Work, Akshay; Method subsections and Results, by experiment owner; analysis methods, H3, Discussion and integration, WS-D. The team writes them together after the runs.
+
+### FP3 sprint (November 17–30) — done
+
+FP3 was submitted on November 30: the pilot (`PLAN.md` Phase 9) ran all 46 runs on NCSA Delta (vLLM, bf16) and Gemini, and its results are in `docs/pilot.md`. The FP3-scope handoffs (HO-0, HO-2 to HO-9, HO-13) are recorded under Delivered in each status file. Their full versions are in the FP4 sprint above.
 
 ### M0 — Bootstrap (integration owner, solo, before the team joins)
 
@@ -208,7 +201,7 @@ FP3 was submitted before this milestone. The freeze is the gate for the FP4 full
 
 ### M5 — Full runs (weeks 5–6, parallel by block)
 
-Each owner submits and monitors their own block of the run matrix on the shared allocation:
+Each owner prepares and checks their own block of the run matrix. On NCSA Delta, Akshay submits every job (only he can log in), in jobs under 60 minutes (`TEAM.md` §3, FP4 sprint):
 
 | Block | Owner | Calls per open selector |
 |---|---|---|
@@ -301,7 +294,7 @@ DEC-1 (owner WS-C) is decided by the end of M2. If the university cluster hasn't
 
 ## 6. Cadence
 
-- **During the FP3 sprint: a daily 10-minute check-in.** Each person says what merged, what's blocked, and what they deliver next. Review PRs within a few hours: a waiting PR blocks someone else's next step.
+- **During the FP4 sprint (as in the FP3 sprint): a daily 10-minute check-in.** Each person says what merged, what's blocked, and what they deliver next. Review PRs within a few hours: a waiting PR blocks someone else's next step.
 - **Twice-weekly sync, 20 minutes (after FP3).** Each person: what merged, what is blocked, which handoff they are waiting on. Decisions due that week are settled here.
 - **Onboarding session at M1; integration sessions at M3 and M4.** Everyone present, running the pipeline together.
 - **Async updates** through the status files (updated in every PR) and the GitHub Project board.

@@ -6,7 +6,7 @@ Technical spec for the experiment harness described in FP2. Written to be read b
 
 ## 0. How to use this file (instructions to Claude Code)
 
-**FP3 comes first.** The team aims to finish FP3 by Monday, November 23, 2026, when the professor expects a progress report on everything completed. The official deadline is now November 30: anything still waiting on compute by November 23 is named in the report and finished by November 30. Until it is submitted, every session works from the **FP3 sprint** section at the top of its workstream file; Phase 9 defines the pilot, and `TEAM.md` §3 lists the sprint handoffs. Nothing in this file is dropped: work the sprint defers resumes after FP3.
+**FP4 comes first.** FP3 was submitted on November 30, 2026 (the pilot, Phase 9). FP4, the paper and the repository that reproduces it, is due Wednesday, December 16, and the team aims to finish by Friday, December 11: code complete by Sunday, December 6, then views, pools, tuning and the freeze, the full runs (Phase 10), and the analysis. Every session works from the **FP4 sprint** section at the top of its workstream file; `TEAM.md` §3 lists the sprint dates, handoffs, compute budget and cut order. Other model families (DEC-14) and the agent loop (DEC-11) come after the core runs.
 
 This is the technical spec. It is built by four people working in parallel, so it is not executed top to bottom. `TEAM.md` says who builds what and when. The repo is bootstrapped first by the integration owner alone (`workstreams/WS-0_bootstrap.md`); after that, each member works from their own workstream file in `workstreams/`. Every Claude Code session reads three files: this one, `TEAM.md`, and one workstream file.
 
@@ -32,7 +32,7 @@ Every identifier in these documents has one prefix, so no two kinds can be confu
 | Decision | `DEC-` + number | DEC-3 | `PLAN.md` §5. The dev run defined by DEC-6 is "the DEC-6 run" |
 | Handoff | `HO-` + number | HO-6 | `TEAM.md` §7 (handoff register) |
 | Seam (hand-off file format) | `S-` + number | S-5 | `TEAM.md` §1 |
-| Milestone | `M` + number | M3 | `TEAM.md` §3: the FP3 sprint (current priority), then M0 bootstrap, M1 onboarding, M2 components on fixtures, M3 integration, M4 error-feedback view and freeze, M5 full runs, M6 analysis and paper |
+| Milestone | `M` + number | M3 | `TEAM.md` §3: the FP4 sprint (current priority; the FP3 sprint is done), then M0 bootstrap, M1 onboarding, M2 components on fixtures, M3 integration, M4 error-feedback view and freeze, M5 full runs, M6 analysis and paper |
 | Component | "Phase" + number, always spelled out | Phase 3b | `PLAN.md` §6. A phase is a piece of the system, not a point in time |
 | Hard rule | "Rule" + number | Rule 4 | `PLAN.md` §3 |
 | Section reference | file name + `§` + number | `TEAM.md` §5 | always name the file, even inside the same file |
@@ -236,7 +236,7 @@ Package name: `odtr`. Python 3.12 (`requires-python = ">=3.12,<3.13"`). Dependen
 | ID | Decision | Blocks | Notes |
 |---|---|---|---|
 | DEC-1 | Compute and inference backend for generation and all reported selection runs | Phase 3b (generation), 6 (prompt tuning onward) | Development is local-first (see `TEAM.md` §5); this decision is about the reported runs. Options: the university GPU cluster, free notebook GPUs, or a hosted OpenAI-compatible endpoint serving the open Qwen3 weights. Must be decided by the end of M2, because prompt tuning, the DEC-6 run, and generation all depend on it. A hosted endpoint does not expose weight revisions and may quantize: record the provider, model ID, and stated precision, and say so in the paper. FP2 promised a single fixed server; whatever is chosen must stay the same for all reported runs. The FP3 pilot does not wait for DEC-1: it runs on local Ollama (Rule 6 exception). |
-| DEC-2 | API reference model and exact snapshot ID | Phase 10 | Chosen after FP3. The team has Gemini API access; the FP3 pilot includes only a small Gemini check (about 60 calls) to measure cost per call. Confirm the credits cover the full API block (about 7,400 calls). |
+| DEC-2 | API reference model and exact snapshot ID | Phase 10 | Chosen after FP3. The team has Gemini API access; the FP3 pilot ran a small Gemini check (60 calls, `gemini-2.5-flash`) to measure cost per call. `gemini-2.5-flash` is deprecated (`docs/pilot.md` §6), so FP4 needs a current snapshot. Confirm the credits cover the full API block (about 7,400 calls). Due Sunday, December 6. |
 | DEC-3 | Which dense retriever builds the oracle pool and the split-condition pool | Phase 5 | FP2 says "the D0 dense ranking" and "the dense retriever." Pick one (Qwen3-Embedding-0.6B is the natural choice because Tool-Embed was trained on expanded documents) and use it for both. |
 | DEC-4 | Query instructions for the dense embedders (on/off, exact strings) | Phase 4 | Must match whatever Tool-REX used, or the replication gate will fail. Check their code. |
 | DEC-5 | Generator LLM, revision, and decoding for `d0_queries`, `dcon`, `d_errfb` | Phase 3 | Each generated view needs one call per tool: about 43k calls per view, about 130k total. This is not feasible on a laptop: it runs on the DEC-1 backend or a hosted API, so estimate cost before choosing. Number of example queries: 5 (Re-Invoke). For the FP3 pilot, only the pilot tools are generated (a few hundred calls; Rule 8 exception), proposed on local Qwen3-8B. |
@@ -245,9 +245,10 @@ Package name: `odtr`. Python 3.12 (`requires-python = ">=3.12,<3.13"`). Dependen
 | DEC-8 | Length-matched padding: length unit (words or a fixed tokenizer), filler source, placement | Phase 3 | Must be deterministic per tool and contain no tool-relevant content. |
 | DEC-9 | Output parse rule | Phase 6 | Proposed: strip whitespace, quotes, and backticks, then exact match against candidate names; if none, case-insensitive match that is unique. Fixed after the DEC-6 run, formally frozen at the freeze. |
 | DEC-10 | Where raw traces live for FP4 | Phase 10 | Options: Git LFS, a Hugging Face dataset, or Zenodo. FP4 requires raw traces, seeds, and model versions to be available. |
-| DEC-11 | Agentic scope: whether to add an agent-loop experiment | Phase 6, FP3 | The core study is a single tool-selection decision, by FP2 design. The deliverables ask for "an agentic AI system" in FP3. WS-0 asks the instructor whether the single-decision selector satisfies that. If not, the candidate extension is a short agent loop with `search_tools`, `select_tool`, and `no_suitable_tool`, reported separately from the controlled study, as a "Changes since FP2" item in FP4. Parked by the team until after FP3. |
+| DEC-11 | Agentic scope: whether to add an agent-loop experiment | Phase 6, FP3 | The core study is a single tool-selection decision, by FP2 design. The deliverables ask for "an agentic AI system" in FP3. The team wants to add it: a short agent loop with `search_tools`, `select_tool`, and `no_suitable_tool`, reported separately from the controlled study. It starts after the FP4 core runs (Phase 10) are in. |
 | DEC-12 | FP3 pilot scope | Phase 9 | Proposed: the `pilot` split (30 dev queries), the conditions in Phase 9, local Ollama selectors, a small Gemini check, the Rule 8 pilot exception, and no freeze for FP3. |
 | DEC-13 | How data moves between members | every handoff | Proposed: git only, with no artifact store. Code is shared through git, and each member rebuilds cheap stages locally with `make`. Small outputs that are slow to rebuild are committed under `results/pilot/` (`TEAM.md` §5). |
+| DEC-14 | More open-weight selector families | after Phase 10 | The professor's FP3 feedback suggests other open-weight families (for example Gemma or Nemotron) to test whether the results generalize beyond Qwen3. Decide which models, which blocks, and on which split, after the core runs. Each new model is pinned like the others (Rule 6) and run on the same backend and precision. |
 
 ---
 
@@ -474,6 +475,8 @@ Run matrix (test split, 600 queries; API model on the 200-query subset):
 | **Total per open selector** | | **≈ 22,200** |
 
 About 66,600 calls across the three Qwen3 selectors, plus roughly 7,400 API calls. Expand `configs/matrix.yaml` into runs with the CLI; run them on the DEC-1 backend; analyze with `make analyze`.
+
+On NCSA Delta (DEC-1), every job runs for under 60 minutes, so the interactive partition accepts it and backfill starts it sooner on the regular one (`TEAM.md` §3). A block is a chain of such jobs: the runner is resumable, so each job continues where the last one stopped. Estimated time from the pilot (`docs/pilot.md` §7): about 3.9 h for Qwen3-8B, 1.0 h for 1.7B, and at most the 8B figure for 4B.
 
 Optional (FP4 extension, only if time allows): StableToolBench execution subset for unified-original, unified-expanded, best unified, and split conditions.
 

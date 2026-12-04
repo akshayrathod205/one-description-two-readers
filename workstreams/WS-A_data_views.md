@@ -13,37 +13,34 @@ You produce everything the rest of the pipeline reads about tools and queries: t
 
 **Decisions you own**: DEC-5 (generator, team), DEC-6 (with WS-C), DEC-7 (`dfull`), DEC-8 (padding).
 
-## FP3 sprint — do this first
+## FP4 sprint — do this first
 
-The team aims to finish FP3 by Monday, November 23, when the professor expects a progress report on everything completed. The official deadline is now November 30: anything still waiting on compute by November 23 is named in the report and finished by November 30. Until it is submitted, this section takes priority over the milestone tasks below, which resume after FP3. Pilot spec: `PLAN.md` Phase 9. Handoff dates: `TEAM.md` §3.
+FP4 is due Wednesday, December 16; the team aims to finish by Friday, December 11. Code is complete by Sunday, December 6. Until FP4 is submitted, this section takes priority over the milestone tasks below. Dates, handoffs, compute budget and the cut order: `TEAM.md` §3. FP3 is done: HO-2, HO-3 and HO-7 (FP3 scope) are in `docs/status/WS-A.md`.
 
-| Day | Task | Done when |
+Akshay submits every Delta job. Your part is to make each GPU step one documented command, check the dry run, and check the outputs. Every GPU job runs for under 60 minutes, so generation runs as a chain of short jobs that each resume where the last one stopped.
+
+| Date | Task | Done when |
 |---|---|---|
-| Tue 17 | Find ToolRet, Tool-REX, and ToolEQ, and download them to `$ODTR_DATA_ROOT/raw/`. Record the exact sources (repo or dataset ID, commit or release) in a new `docs/data_audit.md` | Raw data is on disk and the sources are written down |
-| Wed 18 | Review S-1, S-2, S-3 in `src/odtr/contracts.py`, including the new `pilot` split | You've told WS-0 "OK" or listed changes |
-| Wed 18 | Real loaders. Answer audit questions 1, 3, 5, 6 (`PLAN.md` Phase 1). Decide DEC-7 and record it | The team skims the audit at the check-in |
-| Wed 18 | Splits and gold sets, plus the `pilot` split (10 dev queries per category, seeded) → **HO-2 (FP3 scope)** | Split tests pass on real data |
-| Thu 19 | The six static views (`d0`, `d0_func`, `d0_tags`, `d0_whenlim`, `dfull`, `d0_pad`) for the whole catalog, validated. Decide DEC-8 and record it → **HO-3 (FP3 scope)** | View files exist; view stats are in `docs/data_audit.md` |
-| Thu 19 | Generation prompts for `d0_queries` (5 queries, Re-Invoke style) and `dcon`. Generation code with the Rule 3 test | Tests pass against a mocked client |
-| Thu–Fri | Rule 8 pilot exception in `src/odtr/views/`: generated views may cover a subset of tools, and validation reports which ones | Test for the exception |
-| Fri 20 | Generate `d0_queries` and `dcon` for every tool on WS-B's pilot tool list, on WS-C's Ollama endpoint. Commit the files to `results/pilot/data/views/` → **HO-7 (FP3 scope)** | Generated views validate; 30 samples per view are in `docs/data_audit.md` |
-| Sat 21 | Write the report section "Tasks and data": ToolRet, the filtering, the splits, how the views are built | Draft is in the shared report |
+| Sat 5 | Revise `prompts/gen_dcon.txt`: the "should not be used" clause only when the documentation states one (`docs/data_audit.md` §9). Decide the policy for outputs cut at `max_tokens` (about 250 tools per view at the pilot rate) and record it in DEC-5 | Prompt merged; DEC-5 updated |
+| Sat 5 | Check that a generation job stopped by its time limit resumes cleanly: no half-written log line, no tool lost or repeated. Give Akshay the generation command for one job | Test passes; command in `docs/data_audit.md` §10 |
+| Sun 6 | `d_errfb` code ready (`src/odtr/views/errfb.py`): reads WS-C's DEC-6 failure records, writes the guidelines, generates for every tool; tested on fixture failures (Rule 3: no test or `api_subset` query IDs). Full-catalog validation: every view covers every tool (the Rule 8 pilot exception ends) | Tests pass → code complete |
+| Mon 7 | **E-A1 Part 1:** the generation pilot on 200 tools (Akshay runs it, interactive partition); review 30 samples per view and freeze the generation prompts | Samples in `docs/data_audit.md` |
+| Mon 7 | Full-catalog `d0_queries` and `dcon` (Akshay runs the job chain, about 7 GPU-hours). Check counts, failures and hashes → **HO-7** | Views validate for all 44,453 tools |
+| Tue 8 | `d_errfb` from HO-10, for the whole catalog (about 3.5 GPU-hours) → **HO-11**; 30 samples reviewed | View validates |
+| Wed 9 | Freeze sign-off (HO-14): prompts, views and the view section of `configs/base.yaml` | Signed in the PR |
+| Wed 9–Thu 10 | **E-A2:** check the prompt-only oracle block (9 views × 3 Qwen3 selectors, test split, 5,400 calls per selector) as it comes back | Every run's manifest is complete |
+| Thu 10–Fri 11 | H1 selection results with WS-D's library: ΔAcc_orc per view vs `d0` with CIs; the length-matched contrast (`dfull` vs `d0_pad`). The "Data and description views" part of Method | Drafted for the Overleaf paper |
 
-The other members rebuild your data and views on their own machines with `make data` and `make views`, so they don't need your files; only the generated pilot views get committed (`TEAM.md` §5).
-
-**Deferred until after FP3, not dropped:**
-- the rest of the data audit;
-- the 200-tool generation pilot and full-catalog generation (DEC-5 for the full run, on the DEC-1 backend);
-- `d_errfb`;
-- E-A2.
-
-**FP3 dependencies**
+**FP4 dependencies**
 
 | Task | Needs | From | Until it is delivered |
 |---|---|---|---|
-| Everything | HO-0 (FP3 scope) frozen contracts | WS-0 | Build against the draft contracts and fixtures; expect small changes |
-| Generation for pilot tools | HO-4 (FP3 scope) local Ollama endpoint, `docs/serving.md` | WS-C | Test generation code against a mocked client |
-| Generation for pilot tools | Pilot tool list | WS-B | Test on the tools in the fixture pools |
+| Generation jobs | Delta generation job (under 60 minutes, chained) | WS-C | Test resumption locally with the mock generator |
+| `d_errfb` | HO-10 DEC-6 failures | WS-C | Build and test on fixture failure records |
+| E-A2 | HO-14 freeze, HO-6 test oracle | team, WS-B | — |
+| H1 selection results | HO-13 on the test runs | WS-D | Draft the text from the pilot |
+
+If the schedule slips, `d_errfb` is second in the cut order (`TEAM.md` §3).
 
 ## Dependencies
 
@@ -102,4 +99,4 @@ Handoff IDs (HO-0 to HO-14) refer to the register in `TEAM.md` §7. Before each 
 - E-A2 runs are complete and registered; results subsection drafted.
 
 ## Kickoff prompt for Claude Code
-> Read CLAUDE.md, PLAN.md, TEAM.md, and workstreams/WS-A_data_views.md. You are working on WS-A only. Follow the session protocol in CLAUDE.md: read every file in docs/status/ first, and check the Dependencies table in your workstream file before each task. If a handoff you need is not delivered, warn me, name its owner, and use only the listed fallback; never build another workstream's component. Edit only the files listed under "Files you own" plus their tests, with the exceptions in `TEAM.md` §2. Update docs/status/WS-A.md before you finish. Never commit, push, or run gh: end with a summary and a suggested commit message, and I will review and commit. The repo is already bootstrapped. Start with the "FP3 sprint" section of your workstream file: it takes priority over the milestone tasks until FP3 is submitted.
+> Read CLAUDE.md, PLAN.md, TEAM.md, and workstreams/WS-A_data_views.md. You are working on WS-A only. Follow the session protocol in CLAUDE.md: read every file in docs/status/ first, and check the Dependencies table in your workstream file before each task. If a handoff you need is not delivered, warn me, name its owner, and use only the listed fallback; never build another workstream's component. Edit only the files listed under "Files you own" plus their tests, with the exceptions in `TEAM.md` §2. Update docs/status/WS-A.md before you finish. Never commit, push, or run gh: end with a summary and a suggested commit message, and I will review and commit. The repo is already bootstrapped. Start with the "FP4 sprint" section of your workstream file: it takes priority over the milestone tasks until FP4 is submitted.
