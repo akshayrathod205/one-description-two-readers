@@ -1,6 +1,5 @@
 # Status — WS-0 (Integration and bootstrap)
-Last updated: 2026-11-28 by Akshay (Claude Code session)
-Edited 2026-11-30 by Ganesh (FP3 cleanup PR `ws-b/fp3-cleanup`): status brought up to date; nothing else changed.
+Last updated: 2026-12-04 by Akshay (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -12,8 +11,8 @@ Edited 2026-11-30 by Ganesh (FP3 cleanup PR `ws-b/fp3-cleanup`): status brought 
 - **HO-0 (FP3 scope)** merged in PR #9 (2026-11-26): the `pilot` split, the S-6 review fields, LF line endings for seam files and manifests.
 
 ## In progress
-- FP3 submission: make the repo public, build the zip, submit the zip and the report PDF (one person).
-- FP3 handoff status is tracked in the `TEAM.md` §3 sprint table (Status column).
+- **FP4 plan** on `ws-0/fp4-plan` (2026-12-04): the FP4 sprint replaces the FP3 sprint in `TEAM.md` §3 (dates, handoffs, Delta rules, compute budget, cut order), in each workstream file, and in `PLAN.md` §0. Also in `PLAN.md`: DEC-2 note (`gemini-2.5-flash` deprecated), DEC-11 (agent loop after the core runs), new DEC-14 (more open-weight families, from the professor's FP3 feedback), Phase 10 jobs under 60 minutes. `TEAM.md` §2: DEC-14 owner; M5 note that Akshay submits every Delta job.
+- FP4 handoff status is tracked in the `TEAM.md` §3 FP4 sprint table (Status column).
 
 ## Blocked
 - Nothing.
@@ -27,10 +26,13 @@ Edited 2026-11-30 by Ganesh (FP3 cleanup PR `ws-b/fp3-cleanup`): status brought 
 - `.github/CODEOWNERS` already points at `src/odtr/views/`.
 
 ## On hold (team decisions)
-- DEC-11 (agentic scope): parked until after FP3.
+- DEC-11 (agent loop) and DEC-14 (Gemma, Nemotron or similar): after the FP4 core runs.
 - HO issues on the GitHub board: skipped; `docs/status/` and the `TEAM.md` sprint table track the handoffs.
 
 ## Notes for next session
+- **FP3 submitted 2026-11-30.** Professor's feedback: ready to run the experiments; use the interactive queues (jobs under 60 minutes); explore other open-weight families (Gemma, Nemotron) to generalize. The first is in the FP4 plan; the second is DEC-14.
+- **FP4:** due Wed 2026-12-16; the team aims for Fri 2026-12-11; code complete Sun 2026-12-06 (sync that day: confirm code complete, apply the cut order if needed). The paper is written by the team in the professor's Overleaf template after the runs. WS-0 tasks: the freeze checklist (Tue 8) and `make freeze` (Wed 9, a person runs it); README reproduce steps; repo public and the zip.
+- Interactive partition (`gpuA40x4-interactive`) is billed at 1000 per GPU against 500 on `gpuA40x4` (2026-11-29); use it only for short critical-path jobs.
 - **2026-11-26 integration check on main:** tests, lint and the fixture pipeline pass; the real-data pipeline runs end to end for the BM25 conditions (details in `docs/status/WS-C.md`). HO-0 merged in PR #9. `TEAM.md` §3 status column updated to Thu 26.
 - **NCSA Delta access granted.** Only Akshay can log in (Duo), so he runs every GPU job: the Qwen3 embeddings for WS-B, generation for WS-A, and the pilot. WS-A and WS-B were asked (2026-11-26) to make their steps runnable with one documented command.
 - **Correction (2026-11-28):** the 2026-11-23 WS-B change (`c30cbe1`) was a pull-request merge, not a direct push. `main` is now protected (pull request required); WS-B's 2026-11-27 changes and WS-A's PR #17 went through it. `TEAM.md` §4 still says Code Owner review is required; reconcile after FP3.

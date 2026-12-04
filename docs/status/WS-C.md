@@ -1,12 +1,12 @@
 # Status — WS-C (Selection and serving)
-Last updated: 2026-11-30 by Akshay (Claude Code session)
+Last updated: 2026-12-04 by Akshay (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
 - **HO-4 (FP3 scope)**, merged in PR #9 (2026-11-21): `docs/serving.md`, Ollama and Gemini entries in `configs/models.yaml`, `check-endpoint`.
 - **HO-5 (FP3 scope)**, merged in PR #9: the OpenAI-compatible client, the DEC-9 parser, the async runner (resume, `pilot` split, Rule 8 check), `configs/matrix.yaml` with the `pilot` and `pilot_api` blocks, and the commands `run`, `expand`, `run-block`, `check-endpoint`.
 
-- **HO-9 (FP3 scope)**, on `ws-c/delta-jobs` (true once merged): the pilot records in `results/pilot/runs/`, 46 complete runs, 30 dev queries each. `odtr contracts check --runs results/pilot/runs`: 138 seam files valid. `odtr report analyze` runs on them (184 score rows).
+- **HO-9 (FP3 scope)**, merged in PR #25 (2026-11-30): the pilot records in `results/pilot/runs/`, 46 complete runs, 30 dev queries each. `odtr contracts check --runs results/pilot/runs`: 138 seam files valid. `odtr report analyze` runs on them (184 score rows).
   - Qwen3-8B and Qwen3-1.7B, 22 runs each (`pilot` block), vLLM 0.33.0 bf16 on one A40, commit `6f54a21`, clean. Jobs 24764394 (8B, 18 min, including generation), 24764393 and 24764395 (1.7B, 6 + 4 min).
   - Gemini, 2 runs (`pilot_api` block), local, commit `0c1a49a`, clean.
 
@@ -29,7 +29,7 @@ Delta job scripts, merged in PR #18 (2026-11-28):
 - Earlier work (prompt-length guard, DEC-9 signature step, vLLM bf16 entries) merged in PR #16 (2026-11-27).
 
 ## Blocked
-- Nothing. Next: WS-D runs `make analyze` on HO-9 (HO-13); WS-A's review and HO-7 decide how the 4 `d0_queries` failures are reported.
+- Nothing. FP4 tasks are in the FP4 sprint section of `workstreams/WS-C_selection_serving.md`; first: the duplicate-name fix (DEC-9), the Qwen3-4B and DEC-2 pins, the FP4 blocks, and the Delta jobs under 60 minutes, by Sun 2026-12-06.
 
 ## Done (internal, not handoffs)
 - DEC-1: pilot and FP4 both on NCSA Delta, vLLM bf16. Only Akshay can log in (Duo), so he submits every GPU job.
