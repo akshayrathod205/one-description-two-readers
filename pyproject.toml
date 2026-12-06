@@ -19,6 +19,7 @@ odtr = "odtr.cli:app"
 
 [project.optional-dependencies]
 retrieval = [
+    "bm25s==0.2.5",
     "faiss-cpu>=1.16.0",
     "pyserini>=2.4.0",
     "sentence-transformers>=6.3.0",
