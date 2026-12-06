@@ -7,6 +7,10 @@
 - Oracle pools C~_k(q): the top k of the `d0` ranking of the DEC-3 retriever; when no tool in
   G(q) is there, the labeled gold tool replaces rank k (`gold_injected`). Written once to
   `data/pools/oracle/` and frozen with `MANIFEST.json` (Rule 2). No code path rebuilds them.
+  A split not frozen yet may join later (FP4: `test` after the FP3 `dev`): its file is added
+  with a new manifest that keeps every frozen file byte-identical and records the digest it
+  extends (`extends`). The runner reads one directory, so both splits share it.
+- Retrievers marked `replication_only` (E-B1, docs/replication.md) are never pooled.
 - Every pool is shuffled once with a seed derived from (global_seed, query_id); the shown order
   is `candidates`, the ranking it came from is `retrieved_list`.
 
@@ -22,6 +26,7 @@ import json
 import random
 import shutil
 from collections import Counter, defaultdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -38,7 +43,15 @@ from odtr.contracts import (
     validate_pools,
     write_jsonl,
 )
-from odtr.manifest import MANIFEST_NAME, verify_manifest, write_manifest
+from odtr.manifest import (
+    MANIFEST_NAME,
+    combined_digest,
+    hash_tree,
+    read_manifest,
+    verify_manifest,
+    write_manifest,
+)
+from odtr.retrieval import is_replication_only
 
 app = typer.Typer(help="Candidate pools (S-5): retrieved and frozen oracle.", no_args_is_help=True)
 
@@ -147,8 +160,12 @@ def _oracle_retriever(option: str | None, base: dict[str, Any]) -> str:
     data (only the `overlap` cache exists) it falls back to `overlap`, so the fixture pipeline
     runs; it never falls back on real data."""
     if option:
+        if is_replication_only(option, base):
+            raise ConfigError(f"{option!r} is for E-B1 only and never builds pools")
         return option
     name = (base.get("retrieval") or {}).get("oracle_retriever")
+    if name and is_replication_only(name, base):
+        raise ConfigError(f"retrieval.oracle_retriever {name!r} is for E-B1 only")
     cache = data_path("cache", base)
     if name and (cache / name / "d0.parquet").is_file():
         return name
@@ -181,6 +198,11 @@ def write_retrieved(
         for f in cache_files
         if (not retrievers or f.parent.name in retrievers) and (not views or f.stem in views)
     ]
+    if skipped := sorted(
+        {f.parent.name for f in selected if is_replication_only(f.parent.name, base)}
+    ):
+        typer.echo(f"note: not pooling E-B1-only retrievers {skipped}")
+        selected = [f for f in selected if f.parent.name not in skipped]
     if not selected:
         raise FileNotFoundError("no retrieval cache matches the requested retrievers and views")
     for cache_file in selected:
@@ -195,12 +217,32 @@ def write_retrieved(
 
 
 def write_oracle(base: dict[str, Any], retriever: str, splits: list[str] | None = None) -> str:
-    """Build, validate, and freeze the oracle pools. Refuses if they are already frozen."""
+    """Build, validate, and freeze the oracle pools. A split that is already frozen is never
+    rebuilt (Rule 2); a split that is not may join a frozen directory, from the same DEC-3
+    retriever, under a new manifest that extends the old one (`extend_manifest`)."""
     oracle_dir = data_path("pools", base) / "oracle"
+    names = splits or list(POOL_SPLITS)
+    previous = None
     if (oracle_dir / MANIFEST_NAME).exists():
-        raise FrozenError(f"{oracle_dir} is frozen; oracle pools are never rebuilt (Rule 2)")
+        verify_manifest(oracle_dir)
+        previous = read_manifest(oracle_dir)
+        frozen = sorted(f.removesuffix(".jsonl") for f in previous["files"])
+        if again := sorted(set(names) & set(frozen)):
+            raise FrozenError(
+                f"{oracle_dir}: {again} already frozen; oracle pools are never rebuilt (Rule 2)"
+            )
+        sources = {
+            r.source_retriever
+            for split in frozen
+            for r in read_jsonl(oracle_dir / f"{split}.jsonl", PoolRow)
+        }
+        if sources != {retriever}:
+            raise FrozenError(
+                f"frozen oracle pools come from {sorted(sources)}; a new split must use the "
+                f"same DEC-3 retriever, not {retriever!r}"
+            )
     k, seed = base["k"], base["global_seed"]
-    split_rows = _load_splits(base, splits)
+    split_rows = _load_splits(base, names)
     ranking = rankings_from_cache(
         read_parquet(data_path("cache", base) / retriever / "d0.parquet", CacheRow)
     )
@@ -210,13 +252,56 @@ def write_oracle(base: dict[str, Any], retriever: str, splits: list[str] | None 
     }
     for split, rows in built.items():  # write only after every split validates
         write_jsonl(oracle_dir / f"{split}.jsonl", rows)
-    digest = write_manifest(oracle_dir)
+    digest = (
+        write_manifest(oracle_dir) if previous is None else extend_manifest(oracle_dir, previous)
+    )
     categories = {q.query_id: q.category for qs in split_rows.values() for q in qs}
     for split, rows in built.items():
         rates = injection_rates(rows, categories)
         typer.echo(f"oracle {split}: {len(rows)} pools; gold injection {_fmt_rates(rates)}")
     typer.echo(f"oracle pools from {retriever}/d0 frozen, sha256:{digest}")
     return digest
+
+
+def extend_manifest(directory: Path, previous: dict[str, Any]) -> str:
+    """Rewrite `directory/MANIFEST.json` after a new split joined a frozen directory. Every file
+    of `previous` must be byte-identical (so nothing frozen changed); the new manifest lists
+    every file and records the manifests it extends, newest first. Same format otherwise, so
+    `verify_manifest` and the runner read it unchanged. Returns the new digest."""
+    files = hash_tree(directory, exclude=frozenset({MANIFEST_NAME}))
+    if changed := sorted(f for f, h in previous["files"].items() if files.get(f) != h):
+        raise FrozenError(f"{directory}: frozen files changed or missing: {changed} (Rule 2)")
+    if not set(files) - set(previous["files"]):
+        raise FrozenError(f"{directory}: no new file to add to the frozen manifest")
+    digest = combined_digest(files)
+    history = [
+        {
+            "digest": previous["digest"],
+            "created_at": previous["created_at"],
+            "files": sorted(previous["files"]),
+        },
+        *previous.get("extends", []),
+    ]
+    payload = {
+        "algorithm": "sha256",
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "digest": digest,
+        "extends": history,
+        "files": files,
+    }
+    tmp = directory / f".{MANIFEST_NAME}.tmp"
+    tmp.write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
+    tmp.replace(directory / MANIFEST_NAME)
+    return digest
+
+
+def _extends(manifest: dict[str, Any], digest: str) -> bool:
+    """True if `manifest` is, or extends, the freeze with `digest`."""
+    return digest == manifest["digest"] or digest in {
+        e["digest"] for e in manifest.get("extends", [])
+    }
 
 
 def _fmt_rates(rates: dict[str, dict]) -> str:
@@ -322,7 +407,8 @@ def export_pools(base: dict[str, Any], dest: Path, splits: list[str]) -> dict[st
     """Copy the chosen splits' retrieved pools, and the whole frozen oracle directory if it is
     built, to `dest` (DEC-13: pools are committed under results/pilot/data/pools/). Retrieved
     pools can go first, so BM25 runs need not wait for the dense embeddings. A different
-    oracle freeze already at `dest` is never overwritten (Rule 2)."""
+    oracle freeze already at `dest` is never overwritten (Rule 2), unless the new one extends
+    it with another split (`extend_manifest`)."""
     src = data_path("pools", base)
     oracle_src, oracle_dst = src / "oracle", dest / "oracle"
     has_oracle = (oracle_src / MANIFEST_NAME).is_file()
@@ -330,8 +416,8 @@ def export_pools(base: dict[str, Any], dest: Path, splits: list[str]) -> dict[st
         verify_manifest(oracle_src)
         if (oracle_dst / MANIFEST_NAME).is_file():
             old = json.loads((oracle_dst / MANIFEST_NAME).read_text(encoding="utf-8"))["digest"]
-            new = json.loads((oracle_src / MANIFEST_NAME).read_text(encoding="utf-8"))["digest"]
-            if old != new:
+            new = json.loads((oracle_src / MANIFEST_NAME).read_text(encoding="utf-8"))
+            if not _extends(new, old):
                 raise FrozenError(f"{oracle_dst} holds a different frozen oracle pool (Rule 2)")
     else:
         typer.echo("note: no frozen oracle pool yet; exporting the retrieved pools only")
@@ -356,13 +442,15 @@ def build(
     split: SplitOption = None,
 ) -> None:
     """First build: retrieved pools for every cache, then the frozen oracle pools.
-    Refuses once the oracle pools are frozen; use `build-retrieved` for new views."""
+    Refuses once the oracle pools are frozen; use `build-retrieved` for new views and
+    `build-oracle --split <split>` to add a split that is not frozen yet."""
     base = load_base()
     oracle_dir = data_path("pools", base) / "oracle"
     if (oracle_dir / MANIFEST_NAME).exists():
         raise FrozenError(
             f"{oracle_dir} is frozen; oracle pools are never rebuilt (Rule 2). "
-            "Use `odtr pools build-retrieved` for retrieved pools."
+            "Use `odtr pools build-retrieved` for retrieved pools, and "
+            "`odtr pools build-oracle --split test` to add a split not frozen yet."
         )
     retriever = _oracle_retriever(oracle_retriever, base)
     write_retrieved(base, None, None, split)
@@ -386,7 +474,8 @@ def build_oracle(
     ] = None,
     split: SplitOption = None,
 ) -> None:
-    """Build and freeze the oracle pools from the DEC-3 retriever's d0 ranking (once)."""
+    """Build and freeze the oracle pools from the DEC-3 retriever's d0 ranking. Each split is
+    frozen once; a split not frozen yet joins under a new manifest that extends the old one."""
     base = load_base()
     write_oracle(base, _oracle_retriever(oracle_retriever, base), split)
 

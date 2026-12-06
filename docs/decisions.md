@@ -32,15 +32,20 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Why: `PLAN.md` §5: Tool-Embed was trained on expanded documents, so the general embedder is the neutral choice. It also runs on an M-series Mac. Tool-REX reports Qwen3-Embedding-0.6B on both the original and the expanded documents (Table 2), so it is checked in both parts of the replication gate. Tool-Embed-0.6B is not reported on the original documents at all (`docs/replication.md` §2).
 - Config: `retrieval.oracle_retriever: qwen3-emb` in `configs/base.yaml`; pinned at `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` in `configs/models.yaml`.
 - Result: dev oracle pools built from the `qwen3-emb` `d0` ranking and frozen, manifest `sha256:3775393ad4bb28f4f0540eaff42f8338d76a9bcac5991a926681450b8ebc243e` (`docs/replication.md` §7). Changing the retriever now would need a new oracle and a new digest.
+- Result (FP4, HO-6, 2026-12-06): the test oracle pools added from the same cache, with dev unchanged. The new manifest is `sha256:66074147706914dd0799a60f0887f8007ad4d9341c769a25647d4d22b04d5cc2`; it records the dev freeze under `extends` (`docs/replication.md` §7).
 - Date: 2026-11-28 (proposed in the FP3 sprint plan)
 
 ## DEC-4: Query instructions for the dense embedders
-- Status: open (after FP3; belongs to the replication gate)
+- Status: decided by WS-B (2026-12-05); for the team's thumbs-up at the Sunday sync
 - Owner: WS-B
-- FP3 pilot setting (not the decision): queries get the Qwen3 model-card instruction `"Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"`; documents get none; max sequence length 8192. This matches the `prompts.query` stored with the model and Tool-REX's Qwen3 code path with `is_inst=False` (`docs/replication.md` §3). The pilot pools are rechecked once DEC-4 is decided (M4).
 - Decision:
+  - **Qwen3-Embedding-0.6B and Tool-Embed-0.6B:** queries get the fixed instruction `"Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"`, the `prompts.query` stored with each model (`config_sentence_transformers.json` at the pinned revisions: the same string for both). Documents get none. Max sequence length 8192 for both. Unchanged from the FP3 pilot for Qwen3, so the pilot pools and the dev oracle stand, and the test oracle is frozen from the existing cache.
+  - **ToolRet's per-query `instruction` field is never used in the study.** It is used only to check the replication, by the retrievers marked `replication_only` (`bm25s-inst`, `qwen3-emb-inst`), whose caches are never pooled.
 - Why:
-- Date:
+  - FP2 and `docs/data_audit.md` §4: ToolRet generated the per-query instructions with access to the gold tools, so they leak the label into the query.
+  - E-B1 Part 1 shows that Tool-REX's Table 2 used them: bm25s with the instruction reproduces their BM25 `d0` row within 0.2 points; without it, 14 points lower (`docs/replication.md` §5). So the gate is checked in their setting, and the study's numbers are not comparable with Table 2.
+  - Tool-Embed: its own stored prompt, rather than Tool-REX's generic code path (which reaches it by HF name with first-token pooling; `docs/replication.md` §3).
+- Date: 2026-12-05 (FP3 pilot setting since 2026-11-19)
 
 ## DEC-5: Generator LLM for generated views
 - Status: proposed (FP3 pilot done; FP4 full-catalog policy proposed 2026-12-06, waiting for the team's thumbs-up)

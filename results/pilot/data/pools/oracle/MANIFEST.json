@@ -1,8 +1,18 @@
 {
   "algorithm": "sha256",
-  "created_at": "2026-11-29T02:34:46+00:00",
-  "digest": "3775393ad4bb28f4f0540eaff42f8338d76a9bcac5991a926681450b8ebc243e",
+  "created_at": "2026-12-06T01:40:44+00:00",
+  "digest": "66074147706914dd0799a60f0887f8007ad4d9341c769a25647d4d22b04d5cc2",
+  "extends": [
+    {
+      "created_at": "2026-11-29T02:34:46+00:00",
+      "digest": "3775393ad4bb28f4f0540eaff42f8338d76a9bcac5991a926681450b8ebc243e",
+      "files": [
+        "dev.jsonl"
+      ]
+    }
+  ],
   "files": {
-    "dev.jsonl": "e6af24014fccdb7b59bccb6139ddfee38af3667e6a4c8c57580b251842d3d26a"
+    "dev.jsonl": "e6af24014fccdb7b59bccb6139ddfee38af3667e6a4c8c57580b251842d3d26a",
+    "test.jsonl": "9d1480ed3f709f36578e05a9690fa9f2a1179aa3e1cc3b3a2720e41c0fa1adb6"
   }
 }

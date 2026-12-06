@@ -275,3 +275,83 @@ def test_validate_detects_tampered_oracle(fixture_data_root):
     path.write_text("".join(reversed(path.read_text().splitlines(keepends=True))))
     with pytest.raises(ManifestError):
         validate_all(load_base())
+
+
+# --- FP4: the test oracle joins the frozen dev oracle (HO-6) ---------------------------------
+
+
+def _manifest(oracle):
+    return json.loads((oracle / MANIFEST_NAME).read_text())
+
+
+def test_test_oracle_joins_frozen_dev_without_touching_it(unfrozen):
+    from conftest import FIXTURES
+
+    _invoke(["pools", "build", "--split", "dev"])
+    oracle = unfrozen / "pools" / "oracle"
+    dev_bytes = (oracle / "dev.jsonl").read_bytes()
+    first = _manifest(oracle)
+
+    _invoke(["pools", "build-oracle", "--split", "test"])
+    second = _manifest(oracle)
+    assert (oracle / "dev.jsonl").read_bytes() == dev_bytes
+    assert set(second["files"]) == {"dev.jsonl", "test.jsonl"}
+    assert second["files"]["dev.jsonl"] == first["files"]["dev.jsonl"]
+    assert second["digest"] != first["digest"]
+    assert second["extends"][0]["digest"] == first["digest"]
+    assert second["extends"][0]["files"] == ["dev.jsonl"]
+    # Same pools as building both splits at once (the static fixture).
+    built = read_jsonl(oracle / "test.jsonl", PoolRow)
+    assert built == read_jsonl(FIXTURES / "pools" / "oracle" / "test.jsonl", PoolRow)
+    assert "pool files valid" in _invoke(["pools", "validate"])
+    assert "| test | all |" in _invoke(["pools", "report"])
+
+    for split in ("test", "dev"):  # each split is frozen once
+        with pytest.raises(FrozenError, match="already frozen"):
+            write_oracle(load_base(), "overlap", [split])
+
+
+def test_new_oracle_split_must_use_the_same_retriever(unfrozen):
+    _invoke(["pools", "build", "--split", "dev"])
+    shutil.copytree(unfrozen / "cache" / "overlap", unfrozen / "cache" / "bm25")
+    with pytest.raises(FrozenError, match="same DEC-3 retriever"):
+        write_oracle(load_base(), "bm25", ["test"])
+    assert not (unfrozen / "pools" / "oracle" / "test.jsonl").exists()
+
+
+def test_extend_manifest_refuses_changed_frozen_files(unfrozen):
+    from odtr.manifest import read_manifest
+    from odtr.pools import extend_manifest
+
+    _invoke(["pools", "build", "--split", "dev"])
+    oracle = unfrozen / "pools" / "oracle"
+    previous = read_manifest(oracle)
+    with pytest.raises(FrozenError, match="no new file"):
+        extend_manifest(oracle, previous)
+    (oracle / "test.jsonl").write_text("{}\n")
+    (oracle / "dev.jsonl").write_text("changed\n")
+    with pytest.raises(FrozenError, match="changed or missing"):
+        extend_manifest(oracle, previous)
+
+
+def test_export_accepts_an_extended_freeze_over_the_old_one(unfrozen, tmp_path):
+    _invoke(["pools", "build", "--split", "dev"])
+    dest = tmp_path / "pools"
+    _invoke(["pools", "export", "--dest", dest])  # the FP3 export: dev only
+    _invoke(["pools", "build-retrieved", "--split", "test"])
+    _invoke(["pools", "build-oracle", "--split", "test"])
+    _invoke(["pools", "export", "--dest", dest, "--split", "dev", "--split", "test"])
+    assert set(_manifest(dest / "oracle")["files"]) == {"dev.jsonl", "test.jsonl"}
+    assert {p.name for p in dest.glob("retrieved/*/*/*.jsonl")} == {"dev.jsonl", "test.jsonl"}
+    assert "pool files valid" in _invoke(["pools", "validate", "--pools-dir", dest])
+
+
+def test_replication_only_caches_are_never_pooled(fixture_data_root):
+    shutil.copytree(fixture_data_root / "cache" / "overlap", fixture_data_root / "cache" / "bm25s")
+    out = _invoke(["pools", "build-retrieved"])
+    assert "not pooling E-B1-only retrievers ['bm25s']" in out
+    assert not (fixture_data_root / "pools" / "retrieved" / "bm25s").exists()
+    from odtr.pools import _oracle_retriever
+
+    with pytest.raises(ConfigError, match="E-B1 only"):
+        _oracle_retriever("bm25s", load_base())

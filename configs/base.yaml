@@ -80,8 +80,8 @@ retrieval:
   top_n: 100
   # Recall@k and nDCG@k cutoff; MRR is also cut off here (pools show only k = 10 tools).
   metric_cutoff: 10
-  # DEC-3 (proposed; FP3 sprint plan): the dense retriever whose d0 ranking builds the oracle
-  # and split pools.
+  # DEC-3 (decided 2026-11-28): the dense retriever whose d0 ranking builds the oracle and
+  # split pools.
   oracle_retriever: qwen3-emb
   retrievers:
     bm25:
@@ -89,18 +89,51 @@ retrieval:
     qwen3-emb:
       type: dense
       embedder: qwen3-embedding-0.6b  # key under `embedders` in configs/models.yaml
-      # FP3 pilot setting, pending DEC-4 (after FP3): the Qwen3 model-card instruction, as in
-      # Tool-REX's Qwen3 code path (docs/replication.md). Queries only; "" means none; null
-      # refuses to run. The pilot pools are rechecked once DEC-4 is decided (M4).
+      # DEC-4 (decided 2026-12-05): the Qwen3 model-card instruction, as in Tool-REX's Qwen3
+      # code path without per-query instructions (docs/replication.md). Unchanged from the FP3
+      # pilot, so the pilot pools stand. Queries only; "" means none; null refuses to run.
       query_instruction: "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
-      max_seq_length: 8192  # FP3 pilot setting, as in Tool-REX's Qwen3 path; model default 32768
+      max_seq_length: 8192  # as in Tool-REX's Qwen3 path; model default 32768
       batch_size: 16  # throughput and memory only
       # Memory only: a batch pads to at most this many tokens (texts x longest), so long tools
       # are encoded a few at a time. Needed on a 16 GB Mac; does not change the embeddings.
       max_batch_tokens: 16384
-    tool-embed:  # after FP3
+    tool-embed:
       type: dense
       embedder: tool-embed-0.6b
-      query_instruction: null  # DEC-4 (after FP3)
-      max_seq_length: null
+      # DEC-4: the query prompt stored with the model (config_sentence_transformers.json at the
+      # pinned revision), the same string as Qwen3-Embedding-0.6B's. Documents get none.
+      query_instruction: "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+      max_seq_length: 8192  # as qwen3-emb; the model repo stores no sentence_bert_config.json
       batch_size: 16
+      max_batch_tokens: 16384  # memory only, as qwen3-emb
+    # --- E-B1 only (replication_only: never pooled, never in a run; docs/replication.md §3) ---
+    # BM25 as Tool-REX ran it: bm25s 0.2.5, BM25() defaults, English stopwords, no stemming.
+    bm25s:
+      type: bm25s
+      replication_only: true
+      k1: 1.5
+      b: 0.75
+      method: lucene
+      stopwords: en
+    # The same, with ToolRet's per-query instruction before the query (eval-BM25.py, is_inst).
+    bm25s-inst:
+      type: bm25s
+      replication_only: true
+      k1: 1.5
+      b: 0.75
+      method: lucene
+      stopwords: en
+      toolret_instruction: "{instruction} {query}"
+    # Qwen3 with ToolRet's per-query instruction, in Tool-REX's Qwen3 format (tool_de/eval.py,
+    # is_inst). Reuses qwen3-emb's document embeddings, so only the queries are encoded.
+    qwen3-emb-inst:
+      type: dense
+      replication_only: true
+      embedder: qwen3-embedding-0.6b
+      query_instruction: ""
+      toolret_instruction: "Instruct: {instruction}\nQuery:{query}"
+      doc_embeddings_from: qwen3-emb
+      max_seq_length: 8192
+      batch_size: 16
+      max_batch_tokens: 16384

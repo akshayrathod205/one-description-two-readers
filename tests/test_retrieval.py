@@ -308,7 +308,17 @@ def test_cli_evaluate(fixture_data_root, tmp_path):
     _invoke(["retrieval", "evaluate", "--retriever", "overlap", "--gold", "toolret", "--out", out])
     result = json.loads(out.read_text())
     assert result["metrics"]["all"]["n"] == 10
-    assert set(result["metrics"]) == {"all", "code", "customized", "web", "macro_categories"}
+    assert set(result["metrics"]) == {
+        "all",
+        "code",
+        "customized",
+        "web",
+        "macro_categories",
+        "tasks/code",
+        "tasks/customized",
+        "tasks/web",
+        "macro_tasks",
+    }
     assert 0 <= result["metrics"]["all"]["ndcg@10"] <= 1
 
     excluded = json.loads(
@@ -341,3 +351,221 @@ def test_fill_zero_scores_completes_short_bm25_rankings():
     assert full == [("t3", 2.5), ("t1", 0.0), ("t2", 0.0)]
     assert fill_zero_scores([], ["t1", "t2"], 5) == [("t1", 0.0), ("t2", 0.0)]
     assert fill_zero_scores(ranking, ["t1", "t3"], 1) == ranking
+
+
+# --- E-B1: Tool-REX's aggregation, bm25s, per-query instructions (docs/replication.md) -------
+
+
+def test_query_task_from_toolret_ids():
+    from odtr.retrieval import query_task
+
+    assert query_task("toolbench_sam_query_121") == "toolbench_sam"
+    assert query_task("craft_Vqa_query_52") == "craft_Vqa"
+    assert query_task("q01") == "q01"  # fixtures: each query is its own task
+
+
+def test_summarize_macro_tasks_is_mean_of_task_means_per_category():
+    # web: task A has 3 queries (hits 1, 1, 0), task B has 1 query (hit 0).
+    # Micro web recall = 2/4 = 0.5; per-task = mean(2/3, 0) = 1/3.
+    # code: one task, one query, hit 1. macro_tasks = mean(1/3, 1) = 2/3.
+    rankings = {q: ["a"] for q in ("A_query_1", "A_query_2", "A_query_3", "B_query_1", "C_query_1")}
+    gold = {
+        "A_query_1": {"a"},
+        "A_query_2": {"a"},
+        "A_query_3": {"z"},
+        "B_query_1": {"z"},
+        "C_query_1": {"a"},
+    }
+    cats = {q: "web" for q in gold} | {"C_query_1": "code"}
+    s = summarize(per_query_metrics(rankings, gold, 10), cats)
+    assert s["web"]["recall@10"] == pytest.approx(0.5)
+    assert s["tasks/web"]["recall@10"] == pytest.approx(1 / 3)
+    assert s["tasks/web"]["n_tasks"] == 2 and s["tasks/code"]["n_tasks"] == 1
+    assert s["macro_tasks"]["recall@10"] == pytest.approx((1 / 3 + 1) / 2)
+    assert s["macro_tasks"]["n_tasks"] == 3 and s["macro_tasks"]["n"] == 5
+
+
+def test_bm25s_ranks_like_tool_rex_and_drops_stopwords():
+    pytest.importorskip("bm25s")
+    from odtr.retrieval import bm25s_rank
+
+    settings = {"k1": 1.5, "b": 0.75, "method": "lucene", "stopwords": "en"}
+    queries = [
+        QueryRow(query_id="q1", text="the weather forecast", category="web", gold_tool_ids=["t1"]),
+        QueryRow(query_id="q2", text="the and of", category="web", gold_tool_ids=["t2"]),
+    ]
+    res = bm25s_rank(queries, _docs(), 4, settings)
+    assert res["q1"][0][0] == "t1" and res["q1"][0][1] > 0
+    assert sorted(t for t, _ in res["q1"]) == ["t1", "t2", "t3", "t4"]  # full top_n
+    scores = [s for _, s in res["q1"]]
+    assert scores == sorted(scores, reverse=True)
+    assert all(s == 0 for _, s in res["q2"])  # only stopwords: no match, no crash
+    rows = to_cache_rows(res)
+    assert validate_cache(rows, top_n=4, tool_ids={d.tool_id for d in _docs()}) == 2
+
+
+def test_toolret_instruction_templates():
+    from odtr.retrieval import with_toolret_instructions
+
+    q = [QueryRow(query_id="q1", text="find a hotel", category="web", gold_tool_ids=["t1"])]
+    inst = {"q1": "Retrieve booking tools"}
+    dense = with_toolret_instructions(q, inst, "Instruct: {instruction}\nQuery:{query}")
+    assert dense[0].text == "Instruct: Retrieve booking tools\nQuery:find a hotel"
+    assert with_toolret_instructions(q, inst, "{instruction} {query}")[0].text == (
+        "Retrieve booking tools find a hotel"
+    )
+    assert q[0].text == "find a hotel"  # input untouched
+    with pytest.raises(ValueError, match="no ToolRet instruction"):
+        with_toolret_instructions(q, {}, "{instruction} {query}")
+
+
+def test_load_toolret_instructions_reads_raw_query_files(fixture_data_root):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from odtr.retrieval import load_toolret_instructions
+
+    with pytest.raises(FileNotFoundError, match="raw ToolRet"):
+        load_toolret_instructions(load_base())
+    task = fixture_data_root / "raw" / "toolret" / "queries" / "apibank"
+    task.mkdir(parents=True)
+    table = pa.table({"id": ["q01", "q02"], "query": ["a", "b"], "instruction": [" Do X ", None]})
+    pq.write_table(table, task / "queries-00000-of-00001.parquet")
+    assert load_toolret_instructions(load_base()) == {"q01": "Do X", "q02": ""}
+
+
+def test_toolret_instruction_only_on_replication_only_retrievers():
+    base = load_base()
+    retrievers = base["retrieval"]["retrievers"]
+    retrievers["qwen3-emb"]["toolret_instruction"] = "{instruction} {query}"
+    with pytest.raises(ConfigError, match="replication_only"):
+        retriever_settings("qwen3-emb", base)
+    retrievers["qwen3-emb-inst"]["query_instruction"] = "Instruct: x\nQuery:"
+    with pytest.raises(ConfigError, match="query_instruction"):
+        retriever_settings("qwen3-emb-inst", base)
+
+
+def test_committed_retriever_settings():
+    """DEC-4 is set for every dense retriever; the E-B1 retrievers are replication-only and
+    match Tool-REX's settings (docs/replication.md §3)."""
+    from odtr.retrieval import is_replication_only
+
+    base = load_base()
+    qwen3 = retriever_settings("qwen3-emb", base)
+    tool_embed = retriever_settings("tool-embed", base)
+    assert tool_embed["query_instruction"] == qwen3["query_instruction"]
+    assert tool_embed["max_seq_length"] == qwen3["max_seq_length"] == 8192
+    for name in ("bm25", "qwen3-emb", "tool-embed"):
+        assert not is_replication_only(name, base)
+    for name in ("bm25s", "bm25s-inst", "qwen3-emb-inst"):
+        assert is_replication_only(name, base)
+    bm25s = retriever_settings("bm25s", base)
+    assert (bm25s["k1"], bm25s["b"], bm25s["method"]) == (1.5, 0.75, "lucene")
+    assert "toolret_instruction" not in bm25s
+    inst = retriever_settings("qwen3-emb-inst", base)
+    assert inst["toolret_instruction"] == "Instruct: {instruction}\nQuery:{query}"
+    assert inst["doc_embeddings_from"] == "qwen3-emb"
+
+
+def test_query_variant_reuses_document_embeddings(fixture_data_root, monkeypatch):
+    """`doc_embeddings_from`: the instruction variant encodes only the queries, with the
+    template applied, and ranks against the other retriever's document embeddings."""
+    pytest.importorskip("faiss")
+    from odtr import retrieval
+
+    calls = []
+
+    def fake_encoder(settings, model):
+        def encode(texts, is_query):
+            calls.append(("query" if is_query else "doc", texts[0]))
+            return [[t.lower().count(w) * 2.0 + 0.1 for w in VOCAB] for t in texts]
+
+        return encode
+
+    monkeypatch.setattr(retrieval, "sentence_transformer_encoder", fake_encoder)
+    queries = read_parquet(fixture_data_root / "processed" / "queries.parquet", QueryRow)
+    monkeypatch.setattr(
+        retrieval,
+        "load_toolret_instructions",
+        lambda base: {q.query_id: "weather" for q in queries},
+    )
+    docs = read_parquet(fixture_data_root / "views" / "d0.parquet", ViewRow)
+    base = load_base()
+    base["retrieval"]["top_n"] = 5
+    retrieval.retrieve("qwen3-emb", "d0", queries, docs, base)
+    assert (fixture_data_root / "indexes" / "qwen3-emb" / "d0" / "doc_embeddings.npy").is_file()
+    calls.clear()
+    retrieval.retrieve("qwen3-emb-inst", "d0", queries, docs, base)
+    assert [kind for kind, _ in calls] == ["query"]  # documents were not re-encoded
+    assert calls[0][1].startswith("Instruct: weather\nQuery:")
+    assert not (
+        fixture_data_root / "indexes" / "qwen3-emb-inst" / "d0" / "doc_embeddings.npy"
+    ).exists()
+
+    base["retrieval"]["retrievers"]["qwen3-emb-inst"]["max_seq_length"] = 512
+    with pytest.raises(ConfigError, match="same max_seq_length"):
+        retrieval.retrieve("qwen3-emb-inst", "d0", queries, docs, base)
+
+
+# --- E-B2: bootstrap CIs and per-view deltas ------------------------------------------------
+
+
+def test_bootstrap_ci_is_seeded_and_brackets_the_mean():
+    pytest.importorskip("numpy")
+    from odtr.retrieval import bootstrap_ci
+
+    vals = [1.0] * 30 + [0.0] * 70
+    lo, hi = bootstrap_ci(vals, seed=6983, resamples=2000)
+    assert lo < 0.3 < hi and 0.15 < lo and hi < 0.45
+    assert bootstrap_ci(vals, seed=6983, resamples=2000) == (lo, hi)  # deterministic
+    assert bootstrap_ci([0.5] * 10, seed=1, resamples=100) == (0.5, 0.5)  # no spread
+    with pytest.raises(ValueError):
+        bootstrap_ci([], seed=1)
+
+
+def test_compare_views_deltas_and_fixed_broken():
+    pytest.importorskip("numpy")
+    from odtr.retrieval import compare_views
+
+    gold = {"q1": {"a"}, "q2": {"b"}, "q3": {"z"}}
+    base = per_query_metrics({"q1": ["a"], "q2": ["x"], "q3": ["x"]}, gold, 10)  # 1 hit
+    view = per_query_metrics({"q1": ["x"], "q2": ["b"], "q3": ["z"]}, gold, 10)  # 2 hits
+    same = per_query_metrics({"q1": ["a"], "q2": ["x"], "q3": ["x"]}, gold, 10)
+    out = compare_views(
+        {"d0": base, "dfull": view, "d0_tags": same}, "d0", ["recall@10"], seed=1, resamples=500
+    )
+    assert out["d0"]["metrics"]["recall@10"]["mean"] == pytest.approx(1 / 3)
+    assert out["d0"]["delta"] == {} and "fixed" not in out["d0"]
+    d = out["dfull"]["delta"]["recall@10"]
+    assert d["delta"] == pytest.approx(1 / 3)
+    assert d["ci"][0] <= d["delta"] <= d["ci"][1]
+    assert (out["dfull"]["fixed"], out["dfull"]["broken"]) == (2, 1)  # q2, q3 fixed; q1 broken
+    assert out["d0_tags"]["delta"]["recall@10"] == {"delta": 0.0, "ci": [0.0, 0.0]}
+    with pytest.raises(ValueError, match="same queries"):
+        compare_views({"d0": base, "x": {"q1": base["q1"]}}, "d0", ["recall@10"], 1, 10)
+    with pytest.raises(ValueError, match="baseline"):
+        compare_views({"x": base}, "d0", ["recall@10"], 1, 10)
+
+
+def test_cli_compare(fixture_data_root, tmp_path):
+    pytest.importorskip("numpy")
+    out = tmp_path / "compare.json"
+    text = _invoke(
+        ["retrieval", "compare", "--retriever", "overlap", "--resamples", "200", "--out", out]
+    )
+    assert "| `dfull` |" in text and "baseline" in text
+    result = json.loads(out.read_text())
+    assert result["n_queries"] == 10 and result["seed"] == load_base()["global_seed"]
+    views = result["retrievers"]["overlap"]
+    assert set(views) == {"d0", "dfull"}
+    assert set(views["dfull"]["delta"]) == {"recall@10", "ndcg@10", "mrr@10"}
+
+    excluded = json.loads(
+        _invoke(
+            ["retrieval", "compare", "--retriever", "overlap", "--view", "dfull",
+             "--exclude-split", "dev", "--resamples", "50", "--out", out]
+        )
+        and out.read_text()
+    )  # fmt: skip
+    assert excluded["n_queries"] == 4 and excluded["excluded_splits"] == ["dev"]
+    assert set(excluded["retrievers"]["overlap"]) == {"d0", "dfull"}  # baseline added
