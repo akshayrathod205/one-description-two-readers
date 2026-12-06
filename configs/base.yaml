@@ -65,7 +65,8 @@ views:
       - outputs
       - output
     temperature: 0
-    max_tokens: 512
+    # DEC-5 (FP4): 1024 for every tool and every generated view (Rule 5). The pilot used 512.
+    max_tokens: 1024
     prompts:
       d0_queries: prompts/gen_example_queries.txt
       dcon: prompts/gen_dcon.txt

@@ -404,3 +404,53 @@ Ollama must serve a context window of at least 16,384 tokens (`OLLAMA_CONTEXT_LE
 **Without a model:** add `--mock`. Fake text goes to `$ODTR_DATA_ROOT/views/_mock/`, never to a real view file.
 
 **After the outputs are in `results/pilot/`:** run `make pilot-inputs`, then `uv run odtr views check`. Rule 8 passes, with the pilot exception, and coverage shows the listed tools.
+
+### FP4: full-catalog generation (DEC-5, proposed 2026-12-06)
+
+Same machine setup and server as the pilot above. What changed for FP4:
+
+- `max_tokens` is 1024 (`configs/base.yaml`), and every log entry records it. **Generation refuses to resume a log written with another `max_tokens` or another prompt** (`LogMismatchError`). The pilot's logs (512, old `dcon` prompt) and any earlier dry-run logs therefore cannot be topped up. **Before the first FP4 job, move them aside:**
+
+  ```bash
+  mv $ODTR_DATA_ROOT/views/logs $ODTR_DATA_ROOT/views/logs_pilot   # the pilot's logs, kept
+  rm -rf $ODTR_DATA_ROOT/views/_mock                               # old dry-run output
+  ```
+
+- **Safe to stop at any moment.** A log entry is written only after its call ends, and a line cut off mid-write by a time limit is removed by the next run, which calls that tool again. No tool is lost or repeated (`test_run_stopped_by_a_time_limit_resumes_without_loss_or_repeat`). So a long view is a chain of jobs under 60 minutes, each running the same command.
+
+**Step 1: the generation pilot (E-A1 Part 1, 200 tools, interactive partition).** The tool list is committed: `results/fp4/gen_pilot_tools.json`, drawn 2026-12-06 with `odtr views sample-tools --n 200` (seed 6983, equal shares: code 67, customized 67, web 66; 2 tools overlap the FP3 pilot list). Equal shares oversample code and customized tools relative to the catalog (84% web), so every category gets reviewed.
+
+```bash
+uv run odtr views generate --view d0_queries --tool-ids results/fp4/gen_pilot_tools.json --concurrency 16
+uv run odtr views generate --view dcon       --tool-ids results/fp4/gen_pilot_tools.json --concurrency 16
+uv run odtr views samples  --view d0_queries
+uv run odtr views samples  --view dcon
+```
+
+The two `samples` tables go into §9 for review. `uv run odtr views report --view dcon` (and `--view d0_queries`) prints the counts, failures by error, completion tokens and the share of `dcon` texts with a "should not be used" sentence next to the share of source documents with one (the pilot `dcon`: 671/683 against 8/683, with this heuristic; the hand count in §9 is 663). If the review changes a prompt, the generation log must start fresh for that view (the prompt check refuses otherwise): move `views/logs/{view}.jsonl` aside and rerun.
+
+**Step 2: the full catalog (HO-7), one job = one command, rerun until done.** No `--tool-ids` means the whole catalog (44,453 tools). The 200 pilot tools are already in the log and are skipped.
+
+```bash
+uv run odtr views generate --view d0_queries --concurrency 16 --fallback-d0
+uv run odtr views generate --view dcon       --concurrency 16 --fallback-d0
+```
+
+- Each run prints `{called, skipped, ok, failed}`, how many listed tools still have no text, and with `--fallback-d0` the tools that fell back to `d0`. The view is complete when nothing is left without text.
+- Tools whose call **raised** (endpoint down) are not fallbacks: rerun with `--retry-failed`.
+- Then `uv run odtr views check` (coverage should equal the catalog for the view), and **`uv run odtr views report --view <view>`**: copy `view_sha256`, `log_sha256`, the failure counts and `fell_back_to_d0` into `docs/status/WS-A.md` to deliver HO-7 (and HO-11 for `d_errfb`). Send the report output back with the job archive; the view and log files themselves stay on Delta and on each machine (too large for git; the log is about 107 MB per view at full catalog).
+- Timing checked locally with `--mock` on the real catalog (2026-12-06): the Rule 3 check of all 44,453 prompts takes about 20 s, writing the full log about 30 s, and a rerun that skips every tool about 6 s, so a job's time goes to model calls.
+
+**Step 3: `d_errfb` (HO-11), after WS-C delivers the DEC-6 records (HO-10).** First the guidelines, one call; then the rewrite for every tool:
+
+```bash
+uv run odtr views errfb-guidelines --records <runs/<DEC-6 run_id>/records.jsonl>
+uv run odtr views generate --view d_errfb --concurrency 16 --fallback-d0
+```
+
+- `errfb-guidelines` reads dev records only (it refuses any test or api_subset query, Rule 3), sorts them by query, shows the model at most `--max-cases` (default 50) failures, and refuses guidelines that quote any query. It writes `views/logs/d_errfb_guidelines.json` (prompt, output, records hash) and never overwrites it. **Commit that file's guidelines to §9**: they are part of the method.
+- If the guidelines prompt is too long for the context window (50 cases with long documents), rerun with a smaller `--max-cases`.
+
+**Before the freeze:** `uv run odtr views check --strict` must pass: all nine views present, each covering every catalog tool (the Rule 8 pilot exception ends).
+
+**Dry run without a model:** add `--mock` to any command above (output under `views/_mock/`).

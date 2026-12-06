@@ -6,11 +6,14 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 import shutil
+import statistics
 from pathlib import Path
 from typing import Any
 
 from odtr.contracts import ToolRow, ViewRow, read_parquet
+from odtr.views.generation import OUTPUT_FAILURES, _read_log
 
 
 def read_tool_ids(path: Path) -> list[str]:
@@ -93,13 +96,7 @@ def export_view(
 
 def _failed_in_log(log: Path) -> set[str]:
     """Tools whose last record in a generation log is a failure."""
-    last: dict[str, bool] = {}
-    with Path(log).open(encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                record = json.loads(line)
-                last[record["tool_id"]] = bool(record.get("ok"))
-    return {tool for tool, ok in last.items() if not ok}
+    return {tool for tool, entry in _read_log(Path(log)).items() if not entry.get("ok")}
 
 
 def _cell(text: str, limit: int = 300) -> str:
@@ -141,3 +138,91 @@ def _generated_part(view_id: str, text: str) -> str:
         queries = doc.get("example_queries") or []
         return " / ".join(f"{i}. {q}" for i, q in enumerate(queries, 1))
     return str(doc.get("description", text))
+
+
+def sample_tools(tools: list[ToolRow], n: int, seed: int) -> list[str]:
+    """`n` tool IDs stratified by category with equal shares, seeded. A category with fewer
+    tools than its share gives the remainder to the others. Sorted by category, then tool ID."""
+    by_cat: dict[str, list[str]] = {}
+    for tool in sorted(tools, key=lambda t: t.tool_id):
+        by_cat.setdefault(tool.category, []).append(tool.tool_id)
+    if n > len(tools):
+        raise ValueError(f"asked for {n} tools; the catalog has {len(tools)}")
+    quota = dict.fromkeys(by_cat, 0)
+    left = n
+    while left:
+        open_cats = sorted(c for c in by_cat if quota[c] < len(by_cat[c]))
+        share = max(1, left // len(open_cats))
+        for cat in open_cats:
+            take = min(share, len(by_cat[cat]) - quota[cat], left)
+            quota[cat] += take
+            left -= take
+            if not left:
+                break
+    chosen = []
+    for cat in sorted(by_cat):
+        chosen += sorted(random.Random(f"{seed}:{cat}").sample(by_cat[cat], quota[cat]))
+    return chosen
+
+
+# A "should not be used" sentence, as counted in docs/data_audit.md §9 (a heuristic for review).
+NOT_USE = re.compile(
+    r"\b(?:should|must|can)\s*not\s+be\s+used\b|\bnot\s+(?:be\s+)?(?:suitable|intended|recommended|designed|meant)\b"
+    r"|\bnot\s+(?:for|to\s+be\s+used)\b|\bdo(?:es)?\s+not\s+use\b|\bavoid\b"
+    r"|\buse\s+(?:(?:it|this\s+tool)\s+)?only\s+(?:when|if|for)\b",
+    flags=re.IGNORECASE,
+)
+
+
+def generation_report(view_id: str, views_dir: Path, tools: list[ToolRow]) -> dict[str, Any]:
+    """What a generated view holds, for checking a handoff (HO-7, HO-11) and for §9: tools
+    logged, ok, failed by error, fallen back to `d0`, never called; completion tokens; the
+    share of descriptions with a not-use sentence; and both file hashes."""
+    log = views_dir / "logs" / f"{view_id}.jsonl"
+    view = views_dir / f"{view_id}.parquet"
+    entries = _read_log(log) if log.exists() else {}
+    catalog = {t.tool_id: t for t in tools}
+    rows = {r.tool_id: r for r in read_parquet(view, ViewRow)} if view.exists() else {}
+    errors: dict[str, int] = {}
+    for e in entries.values():
+        if not e.get("ok"):
+            key = str(e.get("error") or "unknown").split(":")[0]
+            errors[key] = errors.get(key, 0) + 1
+    fell_back = sorted(
+        t
+        for t, e in entries.items()
+        if not e.get("ok") and e.get("error") in OUTPUT_FAILURES and t in rows
+    )
+    generated = [rows[t] for t in rows if entries.get(t, {}).get("ok")]
+    tokens = sorted(
+        int(e["completion_tokens"]) for e in entries.values() if e.get("completion_tokens")
+    )
+    report: dict[str, Any] = {
+        "view": view_id,
+        "catalog": len(catalog),
+        "logged": len(entries),
+        "ok": sum(bool(e.get("ok")) for e in entries.values()),
+        "failed_by_error": errors,
+        "in_view": len(rows),
+        "fell_back_to_d0": len(fell_back),
+        "fallback_tools": fell_back,
+        "never_called": len(set(catalog) - set(entries)),
+        "max_tokens": sorted({e.get("max_tokens") for e in entries.values()}, key=str),
+        "generators": sorted(
+            {f"{e.get('generator')}@{e.get('generator_revision')}" for e in entries.values()}
+        ),
+        "view_sha256": sha256(view) if view.exists() else None,
+        "log_sha256": sha256(log) if log.exists() else None,
+    }
+    if tokens:
+        report["completion_tokens"] = {
+            "median": statistics.median(tokens),
+            "p99": tokens[min(len(tokens) - 1, int(0.99 * len(tokens)))],
+            "max": tokens[-1],
+        }
+    if view_id in ("dcon", "d_errfb") and generated:
+        with_clause = sum(bool(NOT_USE.search(_generated_part(view_id, r.text))) for r in generated)
+        report["not_use_sentence"] = f"{with_clause}/{len(generated)}"
+        in_d0 = sum(bool(NOT_USE.search(catalog[r.tool_id].d0_text)) for r in generated)
+        report["not_use_in_source_d0"] = f"{in_d0}/{len(generated)}"
+    return report
