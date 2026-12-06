@@ -2,9 +2,10 @@ You are rewriting the description of a software tool so that an assistant can te
 
 Write a new description of at most 60 words that:
 - states what the tool does, and what it returns;
-- names the inputs it needs;
-- says when it should not be used, if the documentation makes that clear;
+- names the inputs it needs, and calls an input required only if the documentation marks it required;
 - leaves out marketing language, repetition, and examples.
+
+Say when the tool should not be used only if the documentation itself states a restriction, exclusion, or limitation. Most documentation states none: then write nothing about when not to use the tool, and do not add a generic warning such as "should not be used if the input is invalid".
 
 Use only facts in the documentation. Do not invent capabilities.
 

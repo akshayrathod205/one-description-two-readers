@@ -17,18 +17,27 @@ the fixture pipeline has all nine files. Real data never does.
 """
 
 from odtr.views.errfb import failure_cases, guidelines_prompt
-from odtr.views.files import export_view, read_tool_ids, samples_markdown
+from odtr.views.files import (
+    export_view,
+    generation_report,
+    read_tool_ids,
+    sample_tools,
+    samples_markdown,
+)
 from odtr.views.generation import (
     GenerationAbort,
     Generator,
     GenResult,
     LeakError,
     LeakGuard,
+    LogMismatchError,
     MockGenerator,
     OpenAIGenerator,
     PromptTooLongError,
     assemble,
     build_generator,
+    d0_fallbacks,
+    drop_partial_tail,
     generate,
     parse_description,
     parse_example_queries,
@@ -64,6 +73,7 @@ __all__ = [
     "Generator",
     "LeakError",
     "LeakGuard",
+    "LogMismatchError",
     "MockGenerator",
     "OpenAIGenerator",
     "PromptTooLongError",
@@ -73,10 +83,13 @@ __all__ = [
     "build_views",
     "check_same_tools",
     "check_views",
+    "d0_fallbacks",
+    "drop_partial_tail",
     "export_view",
     "failure_cases",
     "filler",
     "generate",
+    "generation_report",
     "guidelines_prompt",
     "n_words",
     "pad_to",
@@ -87,6 +100,7 @@ __all__ = [
     "read_tool_ids",
     "render",
     "rewritten_doc",
+    "sample_tools",
     "samples_markdown",
     "stats_table",
     "tool_prompt",

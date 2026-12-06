@@ -189,6 +189,88 @@ def test_concurrent_generation_logs_every_tool_once(tmp_path: Path) -> None:
     assert sorted(ids) == sorted(t.tool_id for t in many)
 
 
+def _many(n: int) -> list[ToolRow]:
+    return [
+        ToolRow(
+            tool_id=f"x{i}", name=f"x{i}", category="web", d0_text=serialize_doc({"name": f"x{i}"})
+        )
+        for i in range(n)
+    ]
+
+
+def test_run_stopped_by_a_time_limit_resumes_without_loss_or_repeat(tmp_path: Path) -> None:
+    """A Delta job killed at its time limit: the run stops between calls, and the last log line
+    may be cut mid-write. The next job removes the partial line and calls each tool once."""
+    many, log = _many(12), tmp_path / "log.jsonl"
+    calls: list[str] = []
+
+    def killed_after(n: int):
+        def reply(prompt: str) -> str:
+            if len(calls) == n:
+                raise KeyboardInterrupt  # SIGTERM-like: not a logged failure, the job just stops
+            calls.append(prompt)
+            return "Desc."
+
+        return reply
+
+    with pytest.raises(KeyboardInterrupt):
+        V.generate("dcon", many, V.MockGenerator(reply=killed_after(5)), TEMPLATE, log, GUARD, GEN)
+    with log.open("a", encoding="utf-8") as f:  # the job died while writing a 6th entry
+        f.write('{"tool_id": "x5", "view_id": "dcon", "ok": tr')
+    assert len(V.generation._read_log(log)) == 5  # the partial line is ignored on read
+
+    calls.clear()
+    counts = V.generate(
+        "dcon", many, V.MockGenerator(reply=lambda _: "Desc."), TEMPLATE, log, GUARD, GEN
+    )
+    assert counts == {"called": 7, "skipped": 5, "ok": 7, "failed": 0}
+    lines = log.read_text(encoding="utf-8").splitlines()
+    ids = [json.loads(line)["tool_id"] for line in lines]  # every line parses
+    assert sorted(ids) == sorted(t.tool_id for t in many)  # none lost, none repeated
+    assert len(V.assemble(many, log)) == 12
+
+
+def test_corrupt_line_inside_a_log_is_refused(tmp_path: Path) -> None:
+    log = tmp_path / "log.jsonl"
+    V.generate("dcon", TOOLS[:1], V.MockGenerator(reply=lambda _: "D."), TEMPLATE, log, GUARD, GEN)
+    log.write_text("not json\n" + log.read_text(encoding="utf-8"), encoding="utf-8")
+    with pytest.raises(ValueError, match=":1: not a JSON log entry"):
+        V.generate("dcon", TOOLS, V.MockGenerator(reply=lambda _: "D."), TEMPLATE, log, GUARD, GEN)
+
+
+def test_resume_refuses_another_max_tokens_or_prompt(tmp_path: Path) -> None:
+    """Rule 5: one view, one decoding setting and one prompt. A log from another setting (such
+    as the pilot's at 512) must not be topped up."""
+    log, gen = tmp_path / "log.jsonl", V.MockGenerator(reply=lambda _: "D.")
+    V.generate("dcon", TOOLS[:1], gen, TEMPLATE, log, GUARD, GEN)
+    assert json.loads(log.read_text(encoding="utf-8"))["max_tokens"] == GEN["max_tokens"]
+    with pytest.raises(V.LogMismatchError, match="max_tokens"):
+        V.generate("dcon", TOOLS, gen, TEMPLATE, log, GUARD, GEN | {"max_tokens": 7})
+    with pytest.raises(V.LogMismatchError, match="another prompt"):
+        V.generate("dcon", TOOLS, gen, TEMPLATE + "\nBe brief.", log, GUARD, GEN)
+    assert V.generate("dcon", TOOLS, gen, TEMPLATE, log, GUARD, GEN)["skipped"] == 1
+
+
+def test_fallback_d0_covers_only_unusable_outputs(tmp_path: Path) -> None:
+    """DEC-5: a tool whose output was cut or unparseable gets its d0 text with `fallback_d0`;
+    an endpoint error never does (it is retried with --retry-failed)."""
+    log = tmp_path / "log.jsonl"
+    replies = {"t1": _chat("Good."), "t2": _chat("Stops", finish="length")}
+
+    def reply(body: dict) -> object:
+        for tool_id, chat in replies.items():
+            if f"tool_{tool_id[1:]}" in body["messages"][0]["content"]:
+                return chat
+        return httpx2.Response(503, json={"error": {"message": "down"}})
+
+    V.generate("dcon", TOOLS, Endpoint(reply=reply).generator(), TEMPLATE, log, GUARD, GEN)
+    assert V.d0_fallbacks(TOOLS, log) == ["t2"]
+    assert [r.tool_id for r in V.assemble(TOOLS, log)] == ["t1"]
+    rows = V.assemble(TOOLS, log, fallback_d0=True)
+    assert [r.tool_id for r in rows] == ["t1", "t2"]
+    assert rows[1].text == TOOLS[1].d0_text
+
+
 def test_rule3_is_checked_before_any_call(tmp_path: Path) -> None:
     guard = V.LeakGuard([])
     leaky = ToolRow(
@@ -315,3 +397,42 @@ def test_cli_generate_export_with_mock(tmp_path: Path) -> None:
     )
     assert res.exit_code == 0, res.output
     assert "2 tools" in res.output
+
+
+def test_sample_tools_is_stratified_and_seeded() -> None:
+    tools = [
+        ToolRow(tool_id=f"{c}{i}", name=f"{c}{i}", category=c, d0_text="{}")
+        for c, k in (("web", 50), ("code", 50), ("customized", 3))
+        for i in range(k)
+    ]
+    ids = V.sample_tools(tools, 20, seed=1)
+    assert len(ids) == len(set(ids)) == 20
+    by_cat = {c: sum(i.startswith(c) for i in ids) for c in ("web", "code", "customized")}
+    assert by_cat["customized"] == 3 and abs(by_cat["web"] - by_cat["code"]) <= 1
+    assert ids == V.sample_tools(tools, 20, seed=1) != V.sample_tools(tools, 20, seed=2)
+    with pytest.raises(ValueError):
+        V.sample_tools(tools, 500, seed=1)
+
+
+def test_generation_report_counts_failures_fallbacks_and_not_use(tmp_path: Path) -> None:
+    views = tmp_path / "views"
+    log = views / "logs" / "dcon.jsonl"
+    texts = {"t1": "Gets data. It should not be used for files.", "t2": "Gets more data."}
+
+    def reply(body: dict) -> object:
+        prompt = body["messages"][0]["content"]
+        for tool_id, text in texts.items():
+            if f"tool_{tool_id[1:]}" in prompt:
+                return _chat(text)
+        return _chat("Stops", finish="length")
+
+    V.generate("dcon", TOOLS, Endpoint(reply=reply).generator(), TEMPLATE, log, GUARD, GEN)
+    from odtr.contracts import write_parquet
+
+    write_parquet(views / "dcon.parquet", V.assemble(TOOLS, log, fallback_d0=True))
+    many = [*TOOLS, ToolRow(tool_id="t9", name="tool_9", category="web", d0_text="{}")]
+    report = V.generation_report("dcon", views, many)
+    assert report["ok"] == 2 and report["failed_by_error"] == {"output cut at max_tokens": 1}
+    assert report["fallback_tools"] == ["t3"] and report["in_view"] == 3
+    assert report["never_called"] == 1 and report["not_use_sentence"] == "1/2"
+    assert report["max_tokens"] == [GEN["max_tokens"]] and len(report["view_sha256"]) == 64

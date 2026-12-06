@@ -285,15 +285,47 @@ def tool_prompt(template: str, tool: ToolRow, gen_cfg: dict[str, Any], **extra: 
     )
 
 
+class LogMismatchError(ValueError):
+    """A resumed log was written with a different prompt or `max_tokens` (Rule 5: one setting
+    per view), so its entries cannot be mixed with new ones."""
+
+
 def _read_log(path: Path) -> dict[str, dict[str, Any]]:
-    """Latest log entry per tool."""
+    """Latest log entry per tool. Every entry ends with a newline, so text after the last one is
+    a line cut off when a job was killed mid-write (a time limit): it is ignored here and
+    removed by `drop_partial_tail` before the next run appends. Any other bad line raises."""
     entries: dict[str, dict[str, Any]] = {}
-    if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
+    if not path.exists():
+        return entries
+    lines = path.read_text(encoding="utf-8").split("\n")
+    for number, line in enumerate(lines[:-1], 1):  # lines[-1] is "" or the partial tail
+        if line.strip():
+            try:
                 entry = json.loads(line)
-                entries[entry["tool_id"]] = entry
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{path}:{number}: not a JSON log entry ({exc})") from exc
+            entries[entry["tool_id"]] = entry
     return entries
+
+
+def drop_partial_tail(path: Path) -> int:
+    """Cut a half-written last line (a job killed mid-write) off a log, so the next append
+    starts on a fresh line. That tool's call is lost, not logged, so it is called again.
+    Returns the number of bytes dropped."""
+    if not path.exists():
+        return 0
+    data = path.read_bytes()
+    if not data or data.endswith(b"\n"):
+        return 0
+    keep = data.rfind(b"\n") + 1
+    with path.open("r+b") as f:
+        f.truncate(keep)
+    return len(data) - keep
+
+
+# Failures where the model answered but its output is unusable. Only these may fall back to
+# `d0` (DEC-5); an endpoint error is retried with --retry-failed instead.
+OUTPUT_FAILURES = ("output cut at max_tokens", "output did not parse")
 
 
 def generate(
@@ -315,15 +347,34 @@ def generate(
     - Rule 3 first: every prompt is checked before any call, so one leak stops the whole run.
     - Resumable, with no retries (Rule 5): a tool already in the log is skipped, whether it
       worked or failed. `retry_failed` calls failed tools again, by explicit choice.
+    - Safe to stop at any moment (a job time limit): an entry is written only after its call
+      ends, and a half-written last line is cut off first, so no tool is lost or repeated.
+    - Refuses to resume a log whose entries for these tools used another prompt or
+      `max_tokens` (`LogMismatchError`): one view, one setting (Rule 5).
     - A failed call (error, prompt too long, output cut at `max_tokens`, unparseable output) is
       logged with `ok: false` and the run goes on. Thinking output, or
       `MAX_CONSECUTIVE_ERRORS` errors in a row, stops it (`GenerationAbort`).
 
     Returns counts: called, skipped, ok, failed."""
+    drop_partial_tail(log_path)
     logged = _read_log(log_path)
+    prompts = {t.tool_id: tool_prompt(template, t, gen_cfg, **extra) for t in tools}
+    for tool in tools:
+        entry = logged.get(tool.tool_id)
+        if entry is None:
+            continue
+        if entry.get("max_tokens") != gen_cfg["max_tokens"]:
+            raise LogMismatchError(
+                f"{log_path}: {tool.tool_id} was generated with max_tokens "
+                f"{entry.get('max_tokens')}, not {gen_cfg['max_tokens']}; start a fresh log"
+            )
+        if entry.get("prompt") != prompts[tool.tool_id]:
+            raise LogMismatchError(
+                f"{log_path}: {tool.tool_id} was generated with another prompt (template, "
+                "guidelines or document changed); start a fresh log"
+            )
     skip = {k for k, e in logged.items() if e["ok"] or not retry_failed}
     todo = [t for t in tools if t.tool_id not in skip]
-    prompts = {t.tool_id: tool_prompt(template, t, gen_cfg, **extra) for t in todo}
     overlaps = {t.tool_id: guard.check(prompts[t.tool_id], own_doc=t.d0_text) for t in todo}
     counts = {"called": 0, "skipped": len(tools) - len(todo), "ok": 0, "failed": 0}
     lock = threading.Lock()
@@ -361,6 +412,7 @@ def generate(
             "timestamp": datetime.now(UTC).isoformat(),
             "latency_s": round(time.perf_counter() - started, 3),
             "prompt": prompt,
+            "max_tokens": gen_cfg["max_tokens"],
             "raw_output": result.text,
             "prompt_tokens": result.prompt_tokens,
             "completion_tokens": result.completion_tokens,
@@ -391,9 +443,33 @@ def generate(
     return counts
 
 
-def assemble(tools: list[ToolRow], log_path: Path) -> list[ViewRow]:
-    """View rows for every tool whose latest log entry parsed, in catalog order."""
+def d0_fallbacks(tools: list[ToolRow], log_path: Path) -> list[str]:
+    """Tools whose latest call produced unusable output (`OUTPUT_FAILURES`: cut at
+    `max_tokens`, or unparseable), in catalog order. These are the tools `assemble` gives their
+    `d0` text with `fallback_d0` (DEC-5)."""
     entries = _read_log(log_path)
     return [
-        _row(t, entries[t.tool_id]["text"]) for t in tools if entries.get(t.tool_id, {}).get("ok")
+        t.tool_id
+        for t in tools
+        if t.tool_id in entries
+        and not entries[t.tool_id]["ok"]
+        and entries[t.tool_id].get("error") in OUTPUT_FAILURES
     ]
+
+
+def assemble(tools: list[ToolRow], log_path: Path, fallback_d0: bool = False) -> list[ViewRow]:
+    """View rows in catalog order, for every tool whose latest log entry parsed.
+
+    With `fallback_d0` (DEC-5, full catalog), each tool in `d0_fallbacks` gets its `d0` text
+    instead, so the view covers the catalog (Rule 8). The log keeps the failure, so every
+    fallback stays traceable."""
+    entries = _read_log(log_path)
+    fallback = set(d0_fallbacks(tools, log_path)) if fallback_d0 else set()
+    rows = []
+    for tool in tools:
+        entry = entries.get(tool.tool_id)
+        if entry is not None and entry["ok"]:
+            rows.append(_row(tool, entry["text"]))
+        elif tool.tool_id in fallback:
+            rows.append(_row(tool, tool.d0_text))
+    return rows

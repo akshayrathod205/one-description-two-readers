@@ -43,7 +43,7 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Date:
 
 ## DEC-5: Generator LLM for generated views
-- Status: open (FP3 part proposed)
+- Status: proposed (FP3 pilot done; FP4 full-catalog policy proposed 2026-12-06, waiting for the team's thumbs-up)
 - Owner: WS-A
 - Decision:
   - **FP3 pilot:** Qwen3-8B in bf16 on vLLM on NCSA Delta (`qwen3-8b-vllm` in the `generator` group of `configs/models.yaml`: Hugging Face revision `b968826d9c46dd6066d109eabc6255188de91218`, vLLM 0.33.0).
@@ -51,13 +51,15 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
     - Decoding: temperature 0, `max_tokens` 512, thinking off (`chat_template_kwargs: {enable_thinking: false}`), no retries.
     - Ran on Delta, job 24764394 (2026-11-30): `dcon` 683/683, `d0_queries` 679/683.
     - **The 4 `d0_queries` tools cut at `max_tokens` stay failures** (2026-11-30), with no retry and no higher limit for them, because Rule 5 fixes `max_tokens`. No pilot run needs them (they are not in the oracle pool). Listed in `docs/data_audit.md` §9.
-  - **Before full-catalog generation:**
-    - Choose a policy for tools whose output is cut. About 0.6% in the pilot, so about 250 tools per view; Rule 8 needs the same tools in every view. Options: a higher `max_tokens` for every tool, or the `d0` text as the recorded fallback.
-    - Revise `prompts/gen_dcon.txt`. The pilot `dcon` adds a not-use clause to 97% of tools, often unsupported by the documentation (audit §9). A prompt change is logged here.
   - **Local runs:** `qwen3-8b` (Ollama, 4-bit) is pinned for local runs and dry runs only. Its output is never committed as a pilot view.
-  - **Full-catalog generation:** the generator is chosen after FP3.
+  - **FP4, full catalog (proposed 2026-12-06, Samarth; the team confirms):**
+    - **Generator:** the same pin as the pilot (`qwen3-8b-vllm`, bf16, temperature 0, thinking off, no retries), for `d0_queries`, `dcon` and `d_errfb`.
+    - **`max_tokens` 1024 for every tool and every generated view** (`configs/base.yaml`, `views.generation.max_tokens`), up from 512. Rule 5 fixes one value per view, not 512. The pilot's 4 cut outputs (all `d0_queries`): 3 were five long but valid queries that needed more room (`toolACE_tool_15818`, `toolACE_tool_6809`, `toolbench_tool_685`); 1 degenerated into a run of zeros (`toolbench_tool_11284`). The pilot's 99th percentile is 422 completion tokens for `d0_queries` and 98 for `dcon` (max 128), so 1024 costs almost nothing extra and leaves only degenerate outputs cut.
+    - **Fallback for what is still unusable:** a tool whose output is cut at 1024 tokens or does not parse gets its `d0` text in that view (`odtr views generate --fallback-d0`), so every view covers the whole catalog (Rule 8). The log keeps the failure, so each fallback is traceable; the count per view is reported in `docs/data_audit.md` and the paper. An endpoint error is never a fallback: it is called again with `--retry-failed`.
+    - **One setting per log:** generation refuses to resume a log written with another `max_tokens` or another prompt (`LogMismatchError`), so the full-catalog run starts a fresh log and never reuses the pilot's 512-token entries.
+    - **`dcon` prompt revised** (`prompts/gen_dcon.txt`, 2026-12-06): the not-use clause is now a separate instruction, written only when the documentation states a restriction, with generic warnings named as unwanted; an input is called required only when the documentation marks it required (two pilot errors, audit §9). The pilot `dcon` added a not-use clause to 97% of tools. The generation pilot (E-A1 Part 1) checks the new rate before the prompts are frozen.
 - Why: Delta became available (DEC-1), and the same weights in full precision are closer to what FP4 will use than a 4-bit local model. It is also the model WS-C serves for the 8B selector, so the pin is shared.
-- Date: 2026-11-27 (was: local Qwen3-8B on Ollama, proposed 2026-11-17); pilot run and the failure decision added 2026-11-30
+- Date: 2026-11-27 (was: local Qwen3-8B on Ollama, proposed 2026-11-17); pilot run and the failure decision added 2026-11-30; FP4 full-catalog policy proposed 2026-12-06
 
 ## DEC-6: Selector whose dev failures feed the error-feedback rewrite
 - Status: open (after FP3)

@@ -12,7 +12,16 @@ from typer.testing import CliRunner
 from odtr import views as V
 from odtr.cli import app
 from odtr.config import REPO_ROOT, load_base
-from odtr.contracts import RunRecord, SplitRow, ToolRexRow, ToolRow, ViewRow, read_jsonl
+from odtr.contracts import (
+    RunRecord,
+    SplitRow,
+    ToolRexRow,
+    ToolRow,
+    ViewRow,
+    read_jsonl,
+    read_parquet,
+    write_parquet,
+)
 from odtr.data import serialize_doc
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -402,3 +411,81 @@ def test_cli_build_real_data_writes_static_views_only(tmp_path: Path) -> None:
     real = CliRunner().invoke(app, ["views", "generate", "--view", "dcon"], env=env)
     assert real.exit_code != 0 and "BASE_URL" in str(real.exception)  # needs an endpoint
     assert CliRunner().invoke(app, ["views", "check"], env=env).exit_code == 0
+
+
+def _fixture_root(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    """A data root built from the test fixtures (all nine views, placeholders for generated)."""
+    from fixtures.pipeline import SPLIT_SIZES
+
+    root = tmp_path / "root"
+    env = {"ODTR_DATA_ROOT": str(root), "BASE_URL": None}
+    source = ["--source", str(FIXTURES / "processed")]
+    assert CliRunner().invoke(app, ["data", "build", *source, *SPLIT_SIZES], env=env).exit_code == 0
+    assert CliRunner().invoke(app, ["views", "build"], env=env).exit_code == 0
+    return root, env
+
+
+def _dec6_records(root: Path, path: Path, split: str = "dev") -> Path:
+    """DEC-6-shaped records (d0 prompt view, oracle pool) for the root's queries in `split`:
+    every query answered with the wrong tool."""
+    queries = read_jsonl(root / "splits" / f"{split}.jsonl", SplitRow)
+    tools = [r.tool_id for r in read_parquet(root / "views" / "d0.parquet", ViewRow)]
+    template = _records()[0]
+    recs = []
+    for q in queries:
+        wrong = next(t for t in tools if t not in q.gold_ids)
+        recs.append(
+            template.model_copy(
+                update={
+                    "query_id": q.query_id,
+                    "split": split,
+                    "category": q.category,
+                    "gold_ids": q.gold_ids,
+                    "candidates": [*q.gold_ids, wrong],
+                    "parsed_tool_id": wrong,
+                    "correct": False,
+                }
+            )
+        )
+    path.write_text("".join(r.model_dump_json() + "\n" for r in recs), encoding="utf-8")
+    return path
+
+
+def test_cli_errfb_guidelines_then_generate_with_mock(tmp_path: Path) -> None:
+    """d_errfb end to end without a model: DEC-6 failures -> guidelines file -> d_errfb for every
+    tool, each prompt holding the guidelines. Rule 3: test records are refused."""
+    root, env = _fixture_root(tmp_path)
+    run = CliRunner()
+    res = run.invoke(app, ["views", "generate", "--view", "d_errfb", "--mock"], env=env)
+    assert res.exit_code != 0 and "errfb-guidelines" in res.output  # guidelines come first
+
+    leaky = _dec6_records(root, tmp_path / "test_records.jsonl", split="test")
+    res = run.invoke(app, ["views", "errfb-guidelines", "--records", str(leaky), "--mock"], env=env)
+    assert isinstance(res.exception, V.LeakError)
+
+    records = _dec6_records(root, tmp_path / "records.jsonl")
+    args = ["views", "errfb-guidelines", "--records", str(records), "--mock"]
+    res = run.invoke(app, args, env=env)
+    assert res.exit_code == 0, res.output
+    saved = json.loads((root / "views" / "_mock" / "logs" / "d_errfb_guidelines.json").read_text())
+    n_dev = len(read_jsonl(root / "splits" / "dev.jsonl", SplitRow))
+    assert saved["n_failures"] == n_dev and saved["guidelines"] == "1. A mock guideline."
+    assert run.invoke(app, args, env=env).exit_code != 0  # never overwritten
+
+    res = run.invoke(app, ["views", "generate", "--view", "d_errfb", "--mock"], env=env)
+    assert res.exit_code == 0, res.output
+    log = (root / "views" / "_mock" / "logs" / "d_errfb.jsonl").read_text().splitlines()
+    n_tools = len(read_parquet(root / "views" / "d0.parquet", ViewRow))
+    assert len(log) == n_tools
+    assert all("1. A mock guideline." in json.loads(line)["prompt"] for line in log)
+
+
+def test_cli_check_strict_needs_the_whole_catalog(tmp_path: Path) -> None:
+    root, env = _fixture_root(tmp_path)
+    run = CliRunner()
+    assert run.invoke(app, ["views", "check", "--strict"], env=env).exit_code == 0
+    for path in (root / "views").glob("*.parquet"):  # all nine agree, but one tool short
+        write_parquet(path, read_parquet(path, ViewRow)[:-1])
+    assert run.invoke(app, ["views", "check"], env=env).exit_code == 0
+    res = run.invoke(app, ["views", "check", "--strict"], env=env)
+    assert res.exit_code != 0 and "catalog tools" in res.output
