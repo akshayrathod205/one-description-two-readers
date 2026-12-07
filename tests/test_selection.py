@@ -33,6 +33,7 @@ from odtr.selection import (
     Completion,
     MockSelector,
     OpenAISelector,
+    disambiguate,
     expand_block,
     parse_output,
     plan_block,
@@ -80,6 +81,60 @@ def test_parser_returns_the_candidate_name_not_the_raw_text():
 def test_parser_refuses_duplicate_names():
     # Audit question 6: if names are not unique, the name alone cannot pick a tool.
     assert parse_output("dup", [("a", "dup"), ("b", "dup")]) == (None, None)
+
+
+def _card(tool_id, name):
+    return ViewRow(tool_id=tool_id, name=name, text="t", n_words=1)
+
+
+def test_disambiguate_numbers_only_shared_names_in_pool_order():
+    # DEC-9 (FP4): 29 of the 57 FP3 pilot parse failures named a name two candidates shared.
+    cards = [_card("a", "dup"), _card("b", "solo"), _card("c", "DUP"), _card("d", "dup")]
+    shown = disambiguate(cards)
+    assert [c.name for c in shown] == ["dup [1]", "solo", "DUP [2]", "dup [3]"]
+    assert [c.tool_id for c in shown] == ["a", "b", "c", "d"]
+    assert [c.text for c in shown] == ["t"] * 4
+    assert cards[0].name == "dup"  # the view rows themselves are not changed
+
+
+def test_disambiguate_leaves_a_pool_without_shared_names_unchanged():
+    cards = [_card("a", "solve(x)"), _card("b", "solve(y)"), _card("c", "other")]
+    assert disambiguate(cards) == cards
+
+
+def test_parser_maps_a_numbered_shared_name_to_its_tool():
+    candidates = [(c.tool_id, c.name) for c in disambiguate([_card("a", "dup"), _card("b", "dup")])]
+    assert parse_output("dup [2]", candidates) == ("dup [2]", "b")
+    assert parse_output("`DUP [1]`.", candidates) == ("dup [1]", "a")
+    assert parse_output("Tool name: dup [2]", candidates) == ("dup [2]", "b")
+    # The bare shared name still cannot choose between them.
+    assert parse_output("dup", candidates) == (None, None)
+
+
+def test_runner_shows_shared_names_numbered_and_parses_them(fixture_data_root, tmp_path):
+    pools = read_jsonl(fixture_data_root / "pools" / "oracle" / "dev.jsonl", PoolRow)
+    queries = {
+        q.query_id: q for q in read_jsonl(fixture_data_root / "splits" / "dev.jsonl", SplitRow)
+    }
+    pool = pools[0]
+    a, b = pool.candidates[0], pool.candidates[1]
+    view_path = fixture_data_root / "views" / "d0.parquet"
+    rows = []
+    for r in read_parquet(view_path, ViewRow):
+        if r.tool_id in (a, b):
+            # Both named "dup_tool"; the mock selector picks `a` (its text is the query).
+            text = queries[pool.query_id].text if r.tool_id == a else r.text
+            r = ViewRow(tool_id=r.tool_id, name="dup_tool", text=text, n_words=len(text.split()))
+        rows.append(r)
+    write_parquet(view_path, rows)
+    cfg = tmp_path / "run.yaml"
+    cfg.write_text("prompt_view: d0\npool_type: oracle\nselector: mock\nsplit: dev\n")
+    run_dir = run(cfg, tmp_path / "runs")
+    rec = next(
+        r for r in read_jsonl(run_dir / "records.jsonl", RunRecord) if r.query_id == pool.query_id
+    )
+    assert rec.raw_output == "`dup_tool [1]`"
+    assert (rec.parsed_name, rec.parsed_tool_id, rec.parse_failure) == ("dup_tool [1]", a, False)
 
 
 def test_parser_prefers_exact_over_case_insensitive():
@@ -570,6 +625,24 @@ def test_resume_refuses_changed_prompt(fixture_data_root, tmp_path):
     (run_dir / "manifest.json").write_text(json.dumps(m))
     with pytest.raises(RuntimeError, match="different prompt"):
         run(ORACLE_D0, runs)
+
+
+def test_run_killed_mid_write_resumes_without_loss_or_repeat(fixture_data_root, tmp_path):
+    # The kill-and-restart test (FP4: jobs under 60 minutes stop at their time limit). A kill
+    # can land while a record is being appended, leaving half a line: the rerun drops it, calls
+    # that query again, and ends with every query recorded exactly once.
+    runs = tmp_path / "runs"
+    run_dir = run(ORACLE_D0, runs, limit=4)
+    records = run_dir / "records.jsonl"
+    lines = records.read_bytes().split(b"\n")
+    assert len(lines) == 5 and lines[-1] == b""  # 4 complete records
+    records.write_bytes(b"\n".join(lines[:3]) + b"\n" + lines[3][: len(lines[3]) // 2])
+    run(ORACLE_D0, runs)
+    got = read_jsonl(records, RunRecord)
+    keys = [(r.query_id, r.trial_id) for r in got]
+    n_queries = read_json(run_dir / "manifest.json", RunManifest).n_expected
+    assert len(keys) == len(set(keys)) == n_queries
+    assert read_json(run_dir / "manifest.json", RunManifest).status == "complete"
 
 
 def test_finish_reason_is_recorded(fixture_data_root, tmp_path, monkeypatch):

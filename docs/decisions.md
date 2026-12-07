@@ -19,11 +19,16 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Date: 2026-11-18
 
 ## DEC-2: API reference model
-- Status: open (deferred until after FP3)
+- Status: proposed (2026-12-07, WS-C; the team confirms)
 - Owner: WS-C
-- Decision: The team has Gemini API access. FP3 includes only a small Gemini check (about 60 calls) to measure cost per call. The model and snapshot for the full API block are chosen after FP3.
+- Decision (proposed): `gemini-3.5-flash-lite` (`configs/models.yaml`, `api` group) with `reasoning_effort: minimal`, through Gemini's OpenAI-compatible endpoint with the same client, prompt, parser and `max_tokens` (64) as the Qwen3 selectors. The snapshot is the model ID: Google publishes no versioned ID or weights digest for it. Used for the `fp4_api` block (37 runs × 200 `api_subset` queries = 7,400 calls).
 - Why:
-- Date:
+  - `gemini-2.5-flash` (the FP3 cost check, run 2026-11-29/30) was shut down on 2026-12-01; its ID now routes to `gemini-3.5-flash-lite`, the replacement Google names (deprecations page, read 2026-12-07). The pilot records are 2.5 Flash; the `gemini` entry must not be run again.
+  - First choice was `gemini-2.5-flash-lite`, the only current Gemini model whose thinking turns off (`reasoning_effort: none`; "Reasoning cannot be turned off for Gemini 3 or Gemini 4 models", Google's OpenAI-compatibility page). Google refuses it to projects that never used it: 404 "This model models/gemini-2.5-flash-lite is no longer available to new users" (checked 2026-12-07).
+  - So the API model runs with **minimal thinking, not off**, unlike the Qwen3 selectors; the paper says so. Checked 2026-12-07: `odtr selection check-endpoint --selector gemini-3.5-flash-lite` passes (3/3 correct, no thinking text, 3 completion tokens each), and a direct call at `max_tokens` 64 finished with `finish_reason: stop` and `total_tokens` = prompt + completion (52 + 3), i.e. no hidden thinking tokens counted on these toy prompts. Watch `completion_tokens` and `finish_reason` in the block's records: a cut answer is recorded as a failure, never scored.
+  - Cost: with the pilot's prompt sizes (about 2,900–6,300 tokens, ~4,500 on average), the block is about 33M input tokens: ≈ $10–11 at $0.30 / 1M input and $2.50 / 1M output (outputs are a few tokens). Prices from Google's pricing page, read 2026-12-07; cite the page on the day of the run (Rule 9).
+- Alternative, if the team wants a stronger reference model: `gemini-3.6-flash` (minimal thinking, ≈ $25–30 at $0.75 / $3.75 per 1M until 2026-12-31).
+- Date: proposed 2026-12-07
 
 ## DEC-3: Dense retriever for oracle and split pools
 - Status: decided (2026-11-28, FP3 pilot; the dev oracle pools are frozen from it)
@@ -112,6 +117,9 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
   1. Remove formatting around the answer: whitespace, quotes, backticks, `**`, and a leading "Tool name:" label (copied from our card template).
   2. Match exactly against the candidate names. If none matches, use a case-insensitive match, but only if it is unique. Failing both, do the same two matches against the candidate names without a trailing call signature, e.g. `solve` for a candidate named `solve(x, y)`, again only if unique (added 2026-11-26: 562 catalog names carry a signature, and both Gemini and Qwen answered such tools with the bare name).
   3. Failing that, drop trailing sentence punctuation (`.,;:!`) and repeat step 2.
+  4. **Shared names (added 2026-12-07, for FP4; `disambiguate`):** candidates in one pool whose names are equal ignoring case are shown on their cards as `name [1]`, `name [2]`, … in pool order, and the parser matches those shown names, so either tool can be named. A bare shared name stays a parse failure. Cards in pools without a shared name are unchanged.
+     - Why: in the FP3 pilot, 29 of 57 parse failures named a name two candidates shared (21 of them on one query, `rotbench_query_150`), and 19 pilot pools (5 queries, 84 of 1,380 records) had one. In the FP4 pools, 277/3,300 dev and 557/6,600 test pools (8.4%) have one. Showing tool IDs instead was rejected: IDs name the source dataset (`toolbench_…`), which the description experiment must not show.
+     - Re-parsing the pilot's outputs with this rule changes nothing (0 of 57): the outputs were written for cards without suffixes and give the bare shared name. The effect shows only in new runs (E-C1 on dev).
   - No substring or fuzzy matching. Anything else is a parse failure, scored incorrect and kept.
   - Used untuned for the FP3 pilot; fixed after the DEC-6 run and frozen at the freeze.
 - Why: the proposal in `PLAN.md` §5, plus steps for formatting a model adds around a correct name. Each added step only removes formatting or a signature the card shows; none chooses between candidates.
