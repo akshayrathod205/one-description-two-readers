@@ -23,17 +23,28 @@ fi
 echo "vllm $(vllm_version) installed; timing one import (the first one also compiles bytecode):"
 time "$VLLM_ENV/bin/python" -c "import vllm, torch; print('torch', torch.__version__, 'CUDA build', torch.version.cuda)"
 
-echo "== 4/5 models at their pinned revisions (about 21 GB)"
-odtr_run python - <<'EOF'
+echo "== 4/5 every Hugging Face-pinned model in configs/models.yaml, at its revision"
+# Selectors, the generator and the embedders (about 30 GB with Qwen3-4B and Tool-Embed). Already
+# downloaded snapshots are skipped, so adding a model to models.yaml and rerunning is enough.
+odtr_run python - <<'PY'
+import subprocess, sys
 from huggingface_hub import snapshot_download
 from odtr.config import load_models
-m = load_models()
-for group, key in [("embedders", "qwen3-embedding-0.6b"), ("selectors", "qwen3-8b-vllm"),
-                   ("selectors", "qwen3-1.7b-vllm")]:
-    e = m[group][key]
+keys = subprocess.run([sys.executable, "scripts/delta/check.py", "hf-models"], check=True,
+                      capture_output=True, text=True).stdout.split()
+entries = {k: e for group in load_models().values() for k, e in group.items()}
+for key in keys:
+    e = entries[key]
     print(key, "->", snapshot_download(e["model_id"], revision=e["revision"]), flush=True)
-EOF
-odtr_check models-cached qwen3-embedding-0.6b qwen3-8b-vllm qwen3-1.7b-vllm
+PY
+odtr_check models-cached
+# E-B1 only (WS-B's -inst retrievers): the raw ToolRet query files, at the revision in
+# docs/replication.md section 8.
+odtr_run python -c "
+from huggingface_hub import snapshot_download
+print(snapshot_download('mangopy/ToolRet-Queries', repo_type='dataset',
+      revision='b8c76ad3349ff17497b6bdb28bb5b8f61a0f6445',
+      local_dir='$ODTR_DATA_ROOT/raw/toolret/queries'))"
 
 echo "== 5/5 data matches WS-B's"
 odtr_check data

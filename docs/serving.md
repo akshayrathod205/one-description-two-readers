@@ -171,17 +171,18 @@ Only Akshay can log in (Duo at every `ssh`, `scp`, `rsync`), so the scripts in `
 
 | Script | Runs on | GPU |
 |---|---|---|
-| `setup.sh`: uv, the project environment, a separate vLLM environment (vLLM pins its own torch), the three models at their pinned revisions, the data hash check | login node | no |
-| `dryrun.sh`: tests, the fixture pipeline, data and model checks, the `plan` for each selector, the pilot block with the mock selector on real data, generation with `--mock`; PASS/FAIL per check | login node | no |
-| `submit.sh embed`, `submit.sh pilot <selector>`: the same checks, the plan, the worst-case cost and the balance, then asks before `sbatch`. Submits nothing if there is no work, or if the same job is already queued | login node | no |
-| `embed.sbatch`: WS-B's Qwen3 embeddings (`docs/replication.md` §6). `submit.sh embed` sends one job per view still missing, each with its own archive: short jobs start sooner (backfill) and run in parallel | 1 A40 per view, up to 1 h each (`EMBED_HOURS=2` to raise) | yes |
-| `pilot.sbatch`: starts vLLM (bf16, pinned revision) once, `check-endpoint`, WS-A's generation if `GENERATE=1` (Qwen3-8B only, `docs/data_audit.md` §10), `run-block`, stops vLLM, packs one archive | 1 A40, up to 2 h (8B) or 1 h (1.7B) | yes |
+| `setup.sh`: uv, the project environment, a separate vLLM environment (vLLM pins its own torch), every Hugging Face-pinned model in `configs/models.yaml` at its revision (adding a model and rerunning downloads it), the raw ToolRet queries (WS-B's `-inst` retrievers), the data hash check | login node | no |
+| `dryrun.sh`: tests, the fixture pipeline, data and model checks, what each embed and gen job would do, the FP3 pilot block with the mock selector, generation with `--mock`, and a kill-and-resume check of a generation log; PASS/FAIL per check | login node | no |
+| `submit.sh embed <retriever> [views]`, `submit.sh gen <view> [tool-list]`, `submit.sh select <block> <selector>`: the same checks the job runs, the plan, the worst-case charge (twice on the interactive partition) and the balance, then asks before `sbatch`. Submits nothing if there is no work, or if the same job is already queued | login node | no |
+| `embed.sbatch`: WS-B's dense rankings for any dense retriever (`qwen3-emb`, `qwen3-emb-inst`, `tool-embed`) and views (`docs/replication.md` §8). One job per view (about 15 min each), each with its own archive. Refuses a generated view that does not cover the catalog | 1 A40 per view, 50 min limit | yes |
+| `gen.sbatch`: WS-A's generation for one view (`docs/data_audit.md` §10) as a chain of jobs: each starts vLLM (`vllm.sh`), generates until 4 minutes before its limit, rewrites the view from the log (no calls), reports, archives; the next job resumes the log. A job with nothing left cancels the rest of the chain, as does a failure | 1 A40, 55 min limit per job | yes |
+| `select.sbatch`: selection runs for one block and one selector (`configs/matrix.yaml`) as a chain of jobs: each checks the plan (stops before vLLM if no run is ready, cancelling the rest of the chain), starts vLLM (`vllm.sh`), runs `check-endpoint`, runs the block until 3 minutes before its limit, archives the block's run directories. A half-written last record from a killed job is dropped and its query called again. Replaced the FP3 `pilot.sbatch` (in git history) | 1 A40, 55 min limit per job | yes |
 
 Everything large lives under `/work/hdd/bjff/$USER/odtr` (`scripts/delta/env.sh`): `repo/` (with `repo/data` as `ODTR_DATA_ROOT`), `uv-cache/`, `hf/` (models), `logs/`, `out/`. The two Python environments live on the NVMe filesystem, `/work/nvme/bjff/$USER/odtr/{venv,vllm-env}`: in the first dry run (2026-11-28), importing vLLM from `/work/hdd` took about 14 minutes, which a GPU job would pay before doing any work. vLLM can't start without a GPU (on a login node it stops with "Failed to infer device type"), so the dry run checks its version, its compiled kernels and the import time; the first pilot job (`qwen3-1.7b-vllm`, 1-hour limit) is the real test.
 
 **Queue and charges (checked 2026-11-28).** The A40, A100 and interactive partitions all had 0 idle nodes; Slurm's first start estimates were the next day. Charge weights per GPU (`scontrol show partition`): `gpuA40x4` 500, `gpuA40x4-preempt` 250 (can be stopped and requeued), `gpuA40x4-interactive` 1000. CPU and memory are weighted so that a quarter node costs the same as one GPU, so the jobs ask for at most 8 CPUs and 48 GB. Waiting in the queue costs nothing.
 
-**First vLLM job (2026-11-29, job 24730571, failed after 3.5 minutes).** vLLM 0.33.0 samples with FlashInfer by default; its prebuilt kernels aren't installed, and compiling them needs `nvcc` and `ninja`, which the GPU nodes don't have (`vllm download-kernels` can't run on a login node either). `env.sh` now sets `VLLM_USE_FLASHINFER_SAMPLER=0` (PyTorch sampler; results unchanged at temperature 0). The log also showed that offline, vLLM names the model by its snapshot path, so `pilot.sbatch` passes `--served-model-name` and checks the name before any call.
+**First vLLM job (2026-11-29, job 24730571, failed after 3.5 minutes).** vLLM 0.33.0 samples with FlashInfer by default; its prebuilt kernels aren't installed, and compiling them needs `nvcc` and `ninja`, which the GPU nodes don't have (`vllm download-kernels` can't run on a login node either). `env.sh` now sets `VLLM_USE_FLASHINFER_SAMPLER=0` (PyTorch sampler; results unchanged at temperature 0). The log also showed that offline, vLLM names the model by its snapshot path, so the vLLM start-up (`pilot.sbatch` then, `vllm.sh` now) passes `--served-model-name` and checks the name before any call.
 
 **Cost guards.** Each job checks its inputs, the model snapshot, the vLLM version and the GPU before loading anything, and stops within seconds if one is wrong. `odtr selection plan` (no model) lists each run as done, ready (calls left), after-generation or blocked, and exits 3 when nothing is ready; `submit.sh` and the job both use it. The runner and generation skip finished work, so a resubmitted job only does what is left. vLLM is stopped when the job ends, also on failure.
 
@@ -211,3 +212,52 @@ scp '<NCSA user>@login.delta.ncsa.illinois.edu:/work/hdd/bjff/<NCSA user>/odtr/o
 - `pilot-<selector>-<job>.tgz`: the run directories, `runs/_blocks/pilot__<selector>.json`, the job and vLLM logs, and for Qwen3-8B the exported generated views and their logs (`results/pilot/data/views/`, `results/pilot/logs/views/`, for WS-A's review). Unpack in the repo root; then `odtr contracts check` and `make analyze` as in section 6.
 
 **Order.** The embeddings and the first pilot jobs (the BM25 runs, and generation for the current pilot tool list) don't depend on each other. When WS-B's Qwen3 and oracle pools and pilot tool list v2 are on main, copy the repo again and rerun `submit.sh pilot` for each selector: only the new runs and the new tools are done.
+
+### FP4 jobs (2026-12-07)
+
+Every job is under 60 minutes (professor's FP3 feedback). Long work is a chain of jobs queued at once, each starting after the previous one ends (`--dependency=afterany`) and resuming its work; the extra jobs at the end cost about a minute each, because the first job that finds nothing left cancels the rest. `PARTITION=gpuA40x4-interactive` uses the interactive partition (charged twice, for short critical-path jobs); the default is `gpuA40x4`. **The interactive partition takes one submitted job per user** (`QOSMaxSubmitJobPerUserLimit`, found 2026-12-07), queued or running: `submit.sh` then puts an embed job's views in one job (at most 3), submits a single gen job instead of a chain, and refuses while you already have a job there.
+
+Generation stops itself at the time budget (`timeout`, then the view is rewritten from the log with `check.py write-view`, never with `views generate`, which would call and log as failed every tool not yet logged). A kill by Slurm instead is also safe: generation drops a half-written last log line and calls that tool again (WS-A's test; `dryrun.sh` checks it on Delta). Checked locally on 2026-12-07 with a fake OpenAI-compatible server in place of vLLM: a chain of four jobs on the 200-tool list (two stopped at the budget, one finishing, one with nothing left) logged every tool once, with no failed calls, and each job exited 0.
+
+```bash
+# Delta login node, after copying the repo (rsync as above):
+cd /work/hdd/bjff/$USER/odtr/repo
+bash scripts/delta/setup.sh        # downloads Tool-Embed (and Qwen3-4B once pinned), the raw ToolRet queries
+# once, before the first FP4 generation job: the pilot's logs (max_tokens 512, old dcon prompt)
+mv data/views/logs data/views/logs_pilot && rm -rf data/views/_mock
+bash scripts/delta/dryrun.sh
+# WS-B: E-B1 for Qwen3 (minutes), then Tool-Embed on the static views
+PARTITION=gpuA40x4-interactive bash scripts/delta/submit.sh embed qwen3-emb-inst d0 dfull
+bash scripts/delta/submit.sh embed tool-embed
+# WS-A: the 200-tool generation pilot, one chain per view (both views run in parallel)
+bash scripts/delta/submit.sh gen d0_queries results/fp4/gen_pilot_tools.json   # interactive is taken
+bash scripts/delta/submit.sh gen dcon results/fp4/gen_pilot_tools.json
+# after WS-A's review: the full catalog (HO-7), --fallback-d0 by default
+bash scripts/delta/submit.sh gen d0_queries
+bash scripts/delta/submit.sh gen dcon
+# then the generated views for WS-B (the job refuses until a view covers the catalog)
+bash scripts/delta/submit.sh embed qwen3-emb d0_queries dcon
+bash scripts/delta/submit.sh embed tool-embed d0_queries dcon
+# E-C1 (dev): one runs directory per prompt revision; tune's oracle/d0 run has the DEC-6 run's ID
+RUNS_DIR=runs_tune/r1 bash scripts/delta/submit.sh select tune qwen3-1.7b-vllm
+RUNS_DIR=runs_tune/r1 bash scripts/delta/submit.sh select tune qwen3-8b-vllm
+# the DEC-6 run (HO-10), with the tuned prompt, in runs/
+bash scripts/delta/submit.sh select dec6 qwen3-8b-vllm
+# d_errfb (HO-11), after the DEC-6 run
+GUIDELINES_RECORDS=runs/dev__oracle__d0__qwen3-8b-vllm__t0/records.jsonl bash scripts/delta/submit.sh gen d_errfb
+# after the freeze (HO-14): the test blocks, one chain per selector
+bash scripts/delta/submit.sh select fp4 qwen3-1.7b-vllm
+bash scripts/delta/submit.sh select fp4 qwen3-4b-vllm
+bash scripts/delta/submit.sh select fp4 qwen3-8b-vllm
+```
+
+The API block (`fp4_api`, Gemini) runs from a laptop, not Delta: `set -a; source .env; set +a`, then `uv run odtr selection run-block --block fp4_api --selector gemini-3.5-flash-lite` (resumable).
+
+**Results back.**
+- `<retriever>-<view>-<job>.tgz` to WS-B: the ranking cache, `source.json`, the job log.
+- `gen-<view>-{partial,done,complete,failed}-<job>.tgz` to WS-A: the view file, the `views report` JSON, the job log; for a tool list (the generation pilot) also the log and `views samples`. The full-catalog log (about 107 MB) stays on Delta. For WS-B's BM25 on the generated views, send the final archive's `views/<view>.parquet`.
+- Each job's `gen-<view>-<job>-report.json` is also left in `out/`, to follow a chain's progress (`logged`, `never_called`).
+- `select-<block>-<selector>-{partial,done,complete,failed}-<job>.tgz`: the block's run directories (`<RUNS_DIR>/<run_id>/`), `_blocks/<block>__<selector>.json` when a pass finished, the job and vLLM logs. The latest archive of a chain holds everything; unpack in the repo root, then `odtr contracts check` and `make analyze`.
+
+Checked locally on 2026-12-07 the same way as generation: a `tune` chain for `qwen3-1.7b-vllm` (one job stopped at the budget after 85 calls, one resuming and finishing, one with nothing ready) ended with 300 unique records per run and every job exiting 0; and a unit test plus a `dryrun.sh` check cut `records.jsonl` mid-line and resume without loss or repeat.
+

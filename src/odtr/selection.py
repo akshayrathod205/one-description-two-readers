@@ -28,6 +28,7 @@ import platform
 import re
 import subprocess
 import time
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -138,6 +139,26 @@ def parse_output(raw: str, candidates: Sequence[tuple[str, str]]) -> tuple[str |
 
 
 # --- Cards and prompt --------------------------------------------------------------------------
+
+
+def disambiguate(cards: Sequence[ViewRow]) -> list[ViewRow]:
+    """DEC-9 (FP4): candidates in one pool that share a name (ignoring case) are shown as
+    "name [1]", "name [2]", ... in pool order, so the selector can name either and the parser
+    maps the answer to one tool ID. Other cards are unchanged, so pools without a shared name
+    give the same prompt as before. In the FP3 pilot, 29 of 57 parse failures named a shared
+    name. A bare shared name in an answer stays a parse failure: nothing chooses between them.
+    Names are the same in every view (Rule 8), so a pool gets the same suffixes in every
+    prompt view."""
+    counts = Counter(c.name.lower() for c in cards)
+    seen: Counter[str] = Counter()
+    out = []
+    for c in cards:
+        key = c.name.lower()
+        if counts[key] > 1:
+            seen[key] += 1
+            c = c.model_copy(update={"name": f"{c.name} [{seen[key]}]"})
+        out.append(c)
+    return out
 
 
 def render_cards(card_template: str, cards: Sequence[ViewRow]) -> str:
@@ -545,6 +566,21 @@ def load_run_inputs(
     return inputs, queries, pools, views
 
 
+def drop_partial_record(path: Path) -> int:
+    """Cut a half-written last line off `records.jsonl` (a job killed by its time limit while
+    appending), so the run resumes: that query's call is lost, not recorded, and is made again.
+    Every complete record ends with a newline (`append_jsonl`). Returns the bytes dropped."""
+    if not path.exists():
+        return 0
+    data = path.read_bytes()
+    if not data or data.endswith(b"\n"):
+        return 0
+    keep = data.rfind(b"\n") + 1
+    with path.open("r+b") as f:
+        f.truncate(keep)
+    return len(data) - keep
+
+
 async def _execute(
     cfg: ResolvedConfig,
     root: Path,
@@ -571,6 +607,10 @@ async def _execute(
         if prior.prompt_hashes != prompts:
             raise RuntimeError(f"{run_id} exists with a different prompt; refusing to resume")
         created_at = prior.created_at
+    if dropped := drop_partial_record(records_path):
+        typer.echo(
+            f"{run_id}: dropped a half-written last record ({dropped} bytes); calling it again"
+        )
     if records_path.exists():
         done = {(r.query_id, r.trial_id) for r in read_jsonl(records_path, RunRecord)}
 
@@ -636,7 +676,7 @@ async def _call(
     views: dict[str, ViewRow],
 ) -> RunRecord:
     pool = pools[q.query_id]
-    cards = [views[t] for t in pool.candidates]
+    cards = disambiguate([views[t] for t in pool.candidates])
     system, user = render_prompt(cfg, q.text, cards)
     raw = parsed_name = parsed_id = error = finish_reason = None
     prompt_tokens = completion_tokens = latency = None
@@ -837,7 +877,8 @@ def plan_block(
             plan.append(entry | {"status": status, "reason": f"{type(e).__name__}: {e}"})
             continue
         records = run_dir / "records.jsonl"
-        done = len(records.read_text(encoding="utf-8").splitlines()) if records.exists() else 0
+        # Complete records only: a half-written last line (a killed job) has no newline yet.
+        done = records.read_bytes().count(b"\n") if records.exists() else 0
         plan.append(entry | {"status": "ready", "calls": max(len(queries) - done, 0)})
     return plan
 
