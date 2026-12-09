@@ -1,5 +1,5 @@
 # Status — WS-A (Data and description views)
-Last updated: 2026-12-06 by Samarth (Claude Code session)
+Last updated: 2026-12-09 by Samarth (Claude Code session; branch `ws-a/view-review` from main at `cd94dd5`)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -21,28 +21,27 @@ Last updated: 2026-12-06 by Samarth (Claude Code session)
   - New: `odtr views export --allow-failed`, which exports a view without tools whose logged call failed and lists them. Never-called tools still refuse. Tested (`test_export_allow_failed_needs_a_logged_failure`).
 
 ## In progress
-- **FP4 code complete** on `ws-a/fp4-code-complete` (2026-12-06). Files: `src/odtr/views/{generation,files,views,__init__}.py`, `prompts/gen_dcon.txt`, the `views` section of `configs/base.yaml`, DEC-5 in `docs/decisions.md`, `docs/data_audit.md` §10, tests.
-  - **Resume after a time limit:** a log line cut off mid-write is removed before the next run appends, and that tool is called again; no tool is lost or repeated (tested). A corrupt line inside a log raises.
-  - **One setting per log:** each entry records `max_tokens`; resuming a log written with another `max_tokens` or another prompt is refused (`LogMismatchError`). On Delta, the pilot logs and old `_mock` output must be moved aside before the first FP4 job (§10).
-  - **DEC-5 FP4 policy (proposed; team confirms at the sync):** `max_tokens` 1024 for every tool and view (3 of the 4 pilot cuts were long valid outputs, 1 was degenerate); outputs still cut or unparseable fall back to `d0` with `--fallback-d0`, logged and counted.
-  - **`dcon` prompt revised:** the not-use clause only when the documentation states a restriction; inputs called required only when marked required.
-  - **`d_errfb` commands:** `odtr views errfb-guidelines --records <DEC-6 records>` (dev only, Rule 3, writes `views/logs/d_errfb_guidelines.json`), then `odtr views generate --view d_errfb`. Tested end to end with `--mock` on fixture data.
-  - **`views check --strict`** now also requires every view to cover every catalog tool.
-  - **`odtr views sample-tools`**: the seeded, stratified 200-tool list for the generation pilot. Drawn and committed: `results/fp4/gen_pilot_tools.json` (code 67, customized 67, web 66).
-  - **`odtr views report --view <view>`**: counts, failures by error, `d0` fallbacks, completion tokens, the not-use sentence rate (`dcon`, `d_errfb`) against the source documents, and both SHA-256s, to check and record HO-7 and HO-11. On the pilot `dcon`: 671/683 texts vs 8/683 source documents.
-  - Full-catalog generation checked locally with `--mock` on the real catalog: Rule 3 check about 20 s, full write about 30 s, full skip on resume about 6 s.
-  - Paper draft (Method "Data and description views", H1 selection results with placeholders for the test numbers) given to Samarth for Overleaf; not in the repo.
-  - The commands for Akshay are in `docs/data_audit.md` §10, "FP4: full-catalog generation".
-- **30-sample review per view** in audit §9 (quoted in the FP3 report). **Samarth: check the OK? column (Claude Code's first pass).**
-  - `d0_queries`: 27/30 good.
-  - `dcon`: the core description is faithful in 24/30. But 97% of all `dcon` texts carry a "should not be used" clause, often unsupported by the documentation, so the pilot's `dcon` mixes concision with invented negative guidance. This is said in the FP3 report ("Tasks and data").
+- **E-A1 Part 1, the FP4 generation pilot: reviewed, prompts frozen** (branch `ws-a/view-review`, 2026-12-09). Files: `docs/data_audit.md` §9 ("FP4 generation pilot"), DEC-5 and DEC-6 in `docs/decisions.md`, this file.
+  - Delta jobs 25071778 (`d0_queries`) and 25071785 (`dcon`), 2026-12-08, on `results/fp4/gen_pilot_tools.json`: 200/200 each, 0 failed, 0 `d0` fallbacks, nothing cut at `max_tokens` 1024 (longest 472 tokens). The archives' hashes match `odtr views report`.
+  - `d0_queries`: 28/30 samples good; tool name in a query in 2/200 (FP3 pilot: 13/679).
+  - `dcon`: core description faithful in 27/30 (FP3 pilot: 24/30); not-use statements in 5/200 (FP3 pilot: 97%), 1 unsupported by the documentation; 3/200 add a filler "no restrictions are specified" sentence, reported as a known artifact.
+  - **Decision: both generation prompts frozen as they are.** Akshay can start the full-catalog run (§10, step 2). **Samarth: check the OK? column (Claude Code's first pass).**
+  - **DEC-6 proposed: Qwen3-8B** (WS-C confirms). If E-C1 ends at r1, the 8B `tune` `oracle/d0` records are the DEC-6 run.
+- **FP3 pilot review** (audit §9, first part): replaced by the FP4 pilot review above for what goes into FP4; the FP3 report quotes the FP3 numbers (`d0_queries` 27/30, `dcon` 24/30 with the 97% not-use clause).
 
 ## Blocked
-- Generation pilot and full catalog (HO-7): code ready; waiting on WS-C's FP4 Delta generation job (under 60 minutes, chained) and Akshay submitting it (Mon 7).
-- `d_errfb` for the catalog (HO-11): code ready; waiting on HO-10, the DEC-6 failures (WS-C, Mon 7). DEC-6 (which selector) is still open, with WS-C.
-- E-A2 needs HO-14 (the freeze) and HO-6 for test (WS-B: only the dev oracle pool is delivered).
+- Full-catalog `d0_queries` and `dcon` (HO-7): prompts frozen; waiting on Akshay to run the job chain (§10, step 2, about 7 GPU-hours). Then `odtr views report` for both views and record HO-7 here.
+- `d_errfb` for the catalog (HO-11): code ready; waiting on HO-10, the DEC-6 records (WS-C). DEC-6 is proposed (Qwen3-8B), waiting for WS-C's confirmation.
+- E-A2 needs HO-14 (the freeze). HO-6 for test is delivered (WS-B, 2026-12-06).
 
 ## Done (internal, not handoffs)
+- **FP4 code complete**, merged in PR #31 (`ws-a/fp4-code-complete`, 2026-12-06):
+  - safe resume after a time limit (a half-written log line is dropped and that tool called again; tested);
+  - one setting per log (`LogMismatchError` for another `max_tokens` or prompt);
+  - DEC-5 FP4 policy (`max_tokens` 1024, `--fallback-d0`), the revised `dcon` prompt;
+  - `d_errfb` commands (`errfb-guidelines`, `generate --view d_errfb`), tested with `--mock` on fixture data;
+  - `views check --strict` (every view covers the catalog), `views sample-tools`, `views report`;
+  - the paper draft (Method "Data and description views", H1 selection results with placeholders) given to Samarth for Overleaf; not in the repo.
 - Data audit Q1–Q7. DEC-7 and DEC-8 proposed; DEC-5 updated for Delta.
 - FP3 report section "Tasks and data" (folded into the submitted FP3 report; the `fp3_report.md` draft was removed).
 - The Rule 3 catalog overlap (`craft_Vqa_tool_522` contains `craft_Vqa_query_52`'s text) is allowed and logged (audit §6).
@@ -53,13 +52,11 @@ Last updated: 2026-12-06 by Samarth (Claude Code session)
   - Run against vLLM on Delta for the pilot (job 24764394).
 
 ## Notes for next session
-- **For the Sun 6 sync:** confirm DEC-5's FP4 policy (`max_tokens` 1024, `d0` fallback); tell Akshay to move the pilot logs and `views/_mock` aside on Delta before the dry run (`LogMismatchError` otherwise), and that WS-C's generation job should call the §10 commands (`--fallback-d0`, no `--tool-ids`).
-- Mon 7, when the generation pilot comes back: `odtr views report` and `odtr views samples` for both views, paste the samples into §9, mark the OK? column, check the not-use rate fell, then freeze the prompts. Any prompt change after that needs a fresh log.
-- Mon 7–Tue 8: HO-7 and HO-11 are delivered by recording the `odtr views report` hashes and counts under Delivered.
+- **When the full-catalog archives come back (HO-7):** check each report: `logged` and `in_view` = 44,453, `failed_by_error` empty (an endpoint error is rerun with `--retry-failed`, never a fallback), one `max_tokens` (1024) and one generator. Then record `view_sha256`, `log_sha256` and `fell_back_to_d0` under Delivered, and the fallback counts in audit §9 and the paper.
+- **When HO-10 arrives:** `odtr views errfb-guidelines --records <DEC-6 records.jsonl>`, commit the guidelines to §9, then `generate --view d_errfb --fallback-d0` (§10, step 3); review 30 samples, then HO-11.
 - Wed 9 freeze sign-off: `odtr views check --strict` must pass on the machine that runs the test block.
-- Thu 10–Fri 11: fill the ⟨…⟩ in the paper draft from `make analyze` (HO-13).
+- Thu 10–Fri 11: fill the ⟨…⟩ in the paper draft from `make analyze` (HO-13). Mention the `dcon` filler sentence (3/200 in the pilot) and the DEC-6 caveat (`d_errfb` tuned to the 8B's errors).
+- The pilot archives are in `Downloads/delta-out/delta-out/` (outside the repo); the view and log files stay out of git.
 - Local `data/splits/` may predate `pilot` in the contract. If `pilot.jsonl` is missing, delete `splits/` and run `make data`.
-- If a pilot tool list v3 arrives, rerun the same Delta job: only new tools are called. Then export again (with `--allow-failed` only if no run needs the failures).
-- Before full-catalog generation (DEC-5): a policy for outputs cut at `max_tokens` (about 250 tools per view at the pilot rate), and a revised `dcon` prompt (the not-use clause only when the documentation states one).
-- On Windows checkouts, 17 fixture tests fail because of line endings (`core.autocrlf`). With LF fixtures, all tests pass. The `.gitattributes` fix is with WS-0.
-- Decisions still open for the team: DEC-5, DEC-7, DEC-8; keep or drop `craft_Vqa_query_52`; the `dcon` format and prompt; truncating long documents (with WS-C).
+- On Windows checkouts, fixture tests fail because of line endings (`core.autocrlf`). With LF fixtures, all tests pass. The `.gitattributes` fix is with WS-0.
+- Decisions still open for the team: DEC-5 (FP4 policy), DEC-6, DEC-7, DEC-8; keep or drop `craft_Vqa_query_52`; truncating long documents (with WS-C).

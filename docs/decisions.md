@@ -68,15 +68,24 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
     - **Fallback for what is still unusable:** a tool whose output is cut at 1024 tokens or does not parse gets its `d0` text in that view (`odtr views generate --fallback-d0`), so every view covers the whole catalog (Rule 8). The log keeps the failure, so each fallback is traceable; the count per view is reported in `docs/data_audit.md` and the paper. An endpoint error is never a fallback: it is called again with `--retry-failed`.
     - **One setting per log:** generation refuses to resume a log written with another `max_tokens` or another prompt (`LogMismatchError`), so the full-catalog run starts a fresh log and never reuses the pilot's 512-token entries.
     - **`dcon` prompt revised** (`prompts/gen_dcon.txt`, 2026-12-06): the not-use clause is now a separate instruction, written only when the documentation states a restriction, with generic warnings named as unwanted; an input is called required only when the documentation marks it required (two pilot errors, audit §9). The pilot `dcon` added a not-use clause to 97% of tools. The generation pilot (E-A1 Part 1) checks the new rate before the prompts are frozen.
+    - **Generation pilot (E-A1 Part 1), Delta jobs 25071778 and 25071785 (2026-12-08):** 200/200 for each view at `max_tokens` 1024, no failures, nothing cut (longest output 472 tokens), no `d0` fallbacks. `dcon` not-use statements fell from 97% of texts to 5 of 200, only 1 of them unsupported by the documentation. Review in `docs/data_audit.md` §9 ("FP4 generation pilot").
+    - **Generation prompts frozen (WS-A, 2026-12-09):** `prompts/gen_example_queries.txt` and `prompts/gen_dcon.txt` as they are. A filler sentence ("no restrictions are specified", 3 of 200 `dcon` texts) is reported as a known artifact rather than fixed, because a prompt change needs a fresh log and a new pilot. The full catalog is generated with these prompts.
 - Why: Delta became available (DEC-1), and the same weights in full precision are closer to what FP4 will use than a 4-bit local model. It is also the model WS-C serves for the 8B selector, so the pin is shared.
 - Date: 2026-11-27 (was: local Qwen3-8B on Ollama, proposed 2026-11-17); pilot run and the failure decision added 2026-11-30; FP4 full-catalog policy proposed 2026-12-06
 
 ## DEC-6: Selector whose dev failures feed the error-feedback rewrite
-- Status: open (after FP3)
+- Status: proposed (WS-A, 2026-12-09; WS-C confirms)
 - Owner: WS-A with WS-C
 - Decision:
+  - **Qwen3-8B (`qwen3-8b-vllm`)**: the `dec6` block in `configs/matrix.yaml`, `d0` prompt view, dev oracle pool, the tuned selector prompt.
+  - The failures must come from the final E-C1 prompt. If E-C1 ends at r1, the 8B `tune` `oracle/d0` run already is the DEC-6 run (it has the DEC-6 run's ID, `docs/serving.md` §9), and no new job is needed. Its records are parsed with the current DEC-9 rule (return-type step included).
+  - `odtr views errfb-guidelines` takes these records (dev only, Rule 3; at most 50 cases).
 - Why:
-- Date:
+  - The 8B's failures say more about descriptions and less about model capacity or output format: after the DEC-9 return-type fix it has 6 parse failures on 300 dev queries, against 9 for 1.7B (E-C1 r1).
+  - It still fails often enough: oracle accuracy about 0.40 on `d0` leaves about 180 failures, far more than the 50 cases the guidelines step reads.
+  - It is the same model as the generator (DEC-5), so one pinned model serves both.
+  - Caveat for the paper: `d_errfb` is tuned to the 8B's errors, so in the H2 (model scale) analysis a gain from `d_errfb` that is larger for 8B may partly come from that choice.
+- Date: 2026-12-09
 
 ## DEC-7: Definition of dfull
 - Status: proposed (WS-A's decision; waiting for the team's thumbs-up)
