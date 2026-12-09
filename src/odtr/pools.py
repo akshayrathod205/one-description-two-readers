@@ -526,9 +526,13 @@ def pilot_tools_cmd(
 @app.command("export")
 def export(
     dest: Annotated[Path, typer.Option(help="Destination.")] = PILOT_DIR / "data" / "pools",
-    split: SplitOption = None,
+    split: Annotated[
+        list[str] | None,
+        typer.Option("--split", help="dev or test (repeatable). Default: dev only."),
+    ] = None,
 ) -> None:
     """Copy pools into the repo for committing (DEC-13): retrieved pools of the chosen splits
-    (default: dev) and the frozen oracle directory, then validate the copy."""
+    (default: dev; pass `--split dev --split test` for both) and the frozen oracle directory,
+    then validate the copy."""
     counts = export_pools(load_base(), dest, split or ["dev"])
     typer.echo(f"exported {len(counts)} pool files to {dest}; validated")

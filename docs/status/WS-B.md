@@ -1,13 +1,14 @@
 # Status — WS-B (Retrieval and pools)
-Last updated: 2026-12-06 by Ganesh (Claude Code session; branch includes main at `ccedc11`, PR #31)
+Last updated: 2026-12-09 by Ganesh (Claude Code session; branch `ws-b/fp4-results` from main at `38efda9`)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
-- **HO-6 (FP4 scope), on branch `ws-b/fp4-replication-test-pools`; delivered once merged:**
+- **HO-6 (FP4 scope), merged to main 2026-12-06 (`1e304c6`):**
   - **Test oracle pools** from `qwen3-emb` `d0` (DEC-3), added to the frozen dev oracle with dev unchanged. **Oracle manifest digest: `sha256:66074147706914dd0799a60f0887f8007ad4d9341c769a25647d4d22b04d5cc2`** (it records the dev freeze `3775393a…` under `extends`). Gold injected in 321/600 test pools (53.5%; code 53.0%, customized 70.0%, web 37.5%).
   - **Test retrieved pools**, BM25 and Qwen3 on the five static index views (600 queries each).
   - All 22 pool files validate. Committed under `results/pilot/data/pools/` (dev files unchanged); get them with `make pilot-inputs`.
-  - **E-B1 Part 1:** BM25 reproduced in Tool-REX's setting (within 0.2 points); Qwen3 pending one short Delta job (`docs/replication.md` §5, §8). **DEC-4 decided** (study unchanged).
+  - **E-B1 Part 1:** BM25 reproduced in Tool-REX's setting (within 0.2 points) (`docs/replication.md` §5, §8). **DEC-4 decided** (study unchanged).
+  - Also on main with it: the E-B1-only retrievers, the Tool-Embed settings, `odtr retrieval compare` (E-B2), and `build-oracle --split test` (`extend_manifest`).
 - **HO-8 (FP3 scope), complete:** the ten dev retrieved pools, `results/pilot/data/pools/retrieved/{bm25,qwen3-emb}/{d0,d0_func,d0_tags,d0_whenlim,dfull}/dev.jsonl`, 300 queries each.
   - The BM25 pools have been on main since 2026-11-23.
   - The Qwen3 pools have been on main since 2026-11-28 (PR from `ws-b/qwen3-pools`).
@@ -21,23 +22,23 @@ Last updated: 2026-12-06 by Ganesh (Claude Code session; branch includes main at
 - **FP3 report section "Retrieval and pools"** and DEC-3 decided: merged 2026-11-29 (PR from `ws-b/fp3-report-section`). The section is folded into the submitted FP3 report.
 
 ## In progress
-- Branch `ws-b/fp4-replication-test-pools` (2026-12-05), FP4 code complete for WS-B. Files: `src/odtr/retrieval.py`, `src/odtr/pools.py`, their tests, the `retrieval` section of `configs/base.yaml`, `pyproject.toml` / `uv.lock` (bm25s 0.2.5 in the `retrieval` extra: `infra` label), `docs/replication.md`, DEC-3/DEC-4 in `docs/decisions.md`, `results/pilot/data/pools/` (test pools, oracle manifest).
-  - `odtr retrieval evaluate` reports Tool-REX's task averages (`macro_tasks`, `tasks/{category}`); the task comes from the query ID (35 tasks), no contract change.
-  - E-B1-only retrievers (`replication_only: true`, never pooled): `bm25s`, `bm25s-inst`, `qwen3-emb-inst` (per-query instruction read from the raw ToolRet query files; reuses `qwen3-emb`'s document embeddings via `doc_embeddings_from`).
-  - Tool-Embed-0.6B settings (DEC-4): the model's stored query prompt, max sequence length 8192.
-  - **E-B2 code:** `odtr retrieval compare`: per view, metrics with 95% paired-bootstrap CIs (10,000 resamples, seeded), the delta against `d0` with its CI, and fixed / broken at retrieval; `--exclude-split dev` for `d_errfb`. Run on the static views (`docs/replication.md` §5): BM25 gains from every Tool-REX field (`dfull` +0.039 Recall@10), Qwen3 is flat (all within ±0.003).
-  - **E-B3 check (without the FP4 blocks):** a draft `unified_test` block (8 views × 3 retrievers × 3 selectors, 24 runs, 14,400 calls per selector) expands with WS-C's code; on dev, the 10 cells whose pools exist pass every runner check; the other 14 wait only for pools (Tool-Embed, `d0_queries`, `dcon`, `d_errfb`). On test every run is refused until the freeze (Rule 4), as it should be. The block is in the issue drafted for WS-C.
-  - `odtr pools build-oracle --split test` adds a split to a frozen oracle (`pools.extend_manifest`: frozen files must be byte-identical; each split is frozen once; same DEC-3 retriever). `export` accepts a freeze that extends the one already exported.
-- **Waiting on Delta (Akshay runs; commands in `docs/replication.md` §8):**
-  - `qwen3-emb-inst` on `d0` and `dfull` (minutes): finishes E-B1 Part 1 for Qwen3, and Part 2;
-  - `tool-embed` on the five static views (Mon 7, about 1.2 GPU-hours), then E-B1 Part 2 for Tool-Embed;
-  - `qwen3-emb` and `tool-embed` on `d0_queries` and `dcon` after HO-7 (Tue 8), and on `d_errfb` after HO-11 (Wed 9).
-- Issues drafted for WS-C (2026-12-06): (1) let `scripts/delta/{embed.sbatch,submit.sh,check.py,setup.sh}` take a retriever and any views, and download Tool-Embed and the raw ToolRet queries (patch attached; until then the steps run by hand, `docs/replication.md` §8); (2) the E-B3 `unified_test` block for `configs/matrix.yaml`.
+- **Branch `ws-b/fp4-results` (2026-12-09): the Delta results (WS-C jobs of 2026-12-07/08).** Files: `configs/base.yaml` (retrieval section), `tests/test_retrieval.py`, `src/odtr/pools.py` (help text only), `docs/replication.md`, DEC-4 in `docs/decisions.md`, `results/pilot/data/pools/retrieved/tool-embed/`.
+  - Received: 7 archives (`tool-embed` × 5 static views, `qwen3-emb-inst` × `d0`, `dfull`). Each `source.json` view hash matches our views, the settings equal `configs/base.yaml`, each log shows `on cuda:0, fp32` and the input hash checks. The only warning is the tokenizer length notice (longest tool about 11,900 tokens, truncated at 8,192 as configured).
+  - **E-B1 Part 1 passed:** `qwen3-emb-inst` `d0` within 0.4 points of Tool-REX in every cell (Avg. 43.08 / 52.75 against 43.13 / 52.80).
+  - **E-B1 Part 2, Qwen3 passed:** `dfull` within 0.4 in every cell, Web included.
+  - **E-B1 Part 2, Tool-Embed: not checkable yet.** The study-setting run is 17.5 nDCG points below the paper: the per-query instruction effect again, so it is not a valid comparison. The plan missed a `tool-embed-inst` job. Added `tool-embed-inst` (`replication_only`; reuses `tool-embed`'s document embeddings, so only queries are encoded); Akshay runs `bash scripts/delta/submit.sh embed tool-embed-inst dfull` (minutes). This is a gate: if it is more than 1 point off, stop and report.
+  - **E-B2 with Tool-Embed** (`docs/replication.md` §5): Tool-Embed is nearly indifferent to the Tool-REX fields, like Qwen3 (`dfull` +0.007 Recall@10 [+0.004, +0.010], 125 fixed / 57 broken). In the study setting it is level with Qwen3 on `d0` (Recall@10 0.506 against 0.507). BM25 and Qwen3 reran identically.
+  - **Tool-Embed retrieved pools** (part of HO-8): five static index views, dev (300) and test (600), exported under `results/pilot/data/pools/retrieved/tool-embed/`; all 32 pool files validate; the BM25, Qwen3 and oracle files are byte-identical.
+  - E-B3 on dev: with these pools, 15 of the 24 `unified` cells per selector have pools (was 10); the other 9 wait for `d0_queries`, `dcon` and `d_errfb` (all three retrievers).
+  - Fix: `odtr pools export --help` said "Default: both" splits; the command defaults to dev only. Help text corrected; behavior unchanged.
+- **Waiting on Delta (Akshay runs; `docs/replication.md` §8):**
+  - `tool-embed-inst` on `dfull` (new, minutes): E-B1 Part 2 for Tool-Embed;
+  - `qwen3-emb` and `tool-embed` on `d0_queries` and `dcon` after HO-7, and on `d_errfb` after HO-11 (his steps 2–4). WS-B runs BM25 on those views on the Mac, from the view files.
 
 ## Blocked
-- Indexing `d0_queries` and `dcon` (HO-8): needs **HO-7** (WS-A, full-catalog generation, Mon 7). Fallback per the FP4 dependencies: Tool-Embed on the static views first.
-- Indexing `d_errfb` (HO-12): needs **HO-11** (WS-A, Tue 8).
-- E-B3: needs the FP4 blocks in `configs/matrix.yaml` and the Qwen3-4B pin (WS-C, due Sat 5, not on main on 2026-12-06), then the HO-14 freeze (team). Run configs checked against a draft block (above).
+- Indexing `d0_queries` and `dcon` (rest of HO-8): needs **HO-7** (WS-A). The full-catalog generation waits on Samarth's review of the 200-tool pilot (Akshay's step 2, 2026-12-09). The `gen-*` archives of 2026-12-08 are that pilot, not the full views. Tool-Embed on the static views (the fallback) is done.
+- Indexing `d_errfb` (HO-12): needs **HO-11** (WS-A), which waits on the DEC-6 run's records (HO-10).
+- E-B3: the FP4 blocks and the Qwen3-4B pin are on main (WS-C, `16a38bd`); needs the pools above, then the HO-14 freeze (team).
 - E-B2/E-B3 results tables beyond retrieval: HO-13 (WS-D; `src/odtr/analysis/stats.py` is still stubs on 2026-12-06). Retrieval CIs come from `retrieval.py`.
 
 ## Done (internal, not handoffs)
@@ -57,8 +58,9 @@ Last updated: 2026-12-06 by Ganesh (Claude Code session; branch includes main at
   - the dense path imports no Java (`test_dense_path_never_loads_java`).
 
 ## Notes for next session
+- **E-B1 Part 2, Tool-Embed:** when `tool-embed-inst_dfull` comes back, compare `macro_tasks` and `tasks/{category}` with §2's Tool-Embed row (gate: 1 point). If it is off, the next suspect is Tool-REX's generic HF-name path (first-token pooling, 2,048 tokens; `docs/replication.md` §3). Stop and report; do not tune.
+- The Delta archives of 2026-12-07/08 are in `Project/delta-out/` (outside the repo); the job logs are copied to `$ODTR_DATA_ROOT/logs/delta/`.
 - **E-B1 Part 2, BM25 (team decision at the sync):** `bm25s-inst` `dfull` Web is 2.3 nDCG points above Tool-REX (Code and Customized within 0.5). Tool-REX-Tools has only one data upload (2026-01-17, after the paper), so the paper's documents are not available; proposed: record it as explained (`docs/replication.md` §5).
-- **If `qwen3-emb-inst` does not land within 1 point of Tool-REX's Qwen3 row, Part 1 fails for Qwen3: stop and report (GATE).** Do not tune.
 - The raw ToolRet queries are needed only for the `-inst` retrievers: `data/raw/toolret/queries/` (downloaded 2026-12-05 with `huggingface_hub.snapshot_download`, revision `b8c76ad3…`).
 - Metrics JSON for every E-B1 run: `$ODTR_DATA_ROOT/metrics/{retriever}_{view}.json`.
 - `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`, `ODTR_DATA_ROOT=<repo>/data` (export it; there is no `.env` in this checkout).
@@ -66,5 +68,5 @@ Last updated: 2026-12-06 by Ganesh (Claude Code session; branch includes main at
 - DEC-3 and DEC-4 are marked decided (WS-B owns the entries; `TEAM.md` §2). DEC-4 still needs the team's thumbs-up at the Sunday sync.
 - The Delta archives and logs are kept outside the repo, in `fp3_progress_report/embeddings/`.
 - The FP3 report's retrieval numbers come from `docs/replication.md` §5–§7; if they change, update both.
-- FP4 order from here: Delta results (Qwen3 `-inst`, Tool-Embed) → generated views (HO-7) → `d_errfb` (HO-11) → freeze sign-off (HO-14) → E-B3 checks → E-B2 metrics with CIs.
+- FP4 order from here: `tool-embed-inst` → generated views (HO-7: BM25 here, dense on Delta, then pools) → `d_errfb` (HO-11 → HO-12) → freeze sign-off (HO-14) → E-B3 checks.
 - Use a PR for every change to main.

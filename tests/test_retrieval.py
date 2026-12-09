@@ -457,7 +457,7 @@ def test_committed_retriever_settings():
     assert tool_embed["max_seq_length"] == qwen3["max_seq_length"] == 8192
     for name in ("bm25", "qwen3-emb", "tool-embed"):
         assert not is_replication_only(name, base)
-    for name in ("bm25s", "bm25s-inst", "qwen3-emb-inst"):
+    for name in ("bm25s", "bm25s-inst", "qwen3-emb-inst", "tool-embed-inst"):
         assert is_replication_only(name, base)
     bm25s = retriever_settings("bm25s", base)
     assert (bm25s["k1"], bm25s["b"], bm25s["method"]) == (1.5, 0.75, "lucene")
@@ -465,6 +465,10 @@ def test_committed_retriever_settings():
     inst = retriever_settings("qwen3-emb-inst", base)
     assert inst["toolret_instruction"] == "Instruct: {instruction}\nQuery:{query}"
     assert inst["doc_embeddings_from"] == "qwen3-emb"
+    tool_inst = retriever_settings("tool-embed-inst", base)
+    assert tool_inst["toolret_instruction"] == inst["toolret_instruction"]
+    assert tool_inst["doc_embeddings_from"] == "tool-embed"
+    assert tool_inst["embedder"] == tool_embed["embedder"]
 
 
 def test_query_variant_reuses_document_embeddings(fixture_data_root, monkeypatch):
