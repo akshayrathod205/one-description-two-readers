@@ -4,10 +4,12 @@ Owner: WS-B. This file holds the reported numbers we must match (`PLAN.md` Phase
 
 **Gate.** Our Recall@10 and nDCG@10 must be within 1 point of the reported value for every retriever the paper reports. Part 1 is `d0` and unblocks the oracle pools. Part 2 is `dfull` and is required before the freeze. If a value is outside tolerance, stop and report it. Nothing is tuned to close a gap without team approval. The replication runs in Tool-REX's setting, with retrievers marked `replication_only` in `configs/base.yaml` (`bm25s`, `bm25s-inst`, `qwen3-emb-inst`); their caches are never pooled and no run uses them.
 
-Status (2026-12-05, **E-B1 Part 1**; details in §5):
-- **BM25: reproduced.** Tool-REX's `d0` row is reproduced to within 0.2 points in every cell, but only in their setting: bm25s, with ToolRet's per-query instruction put in front of each query (`bm25s-inst`). Without the instruction, bm25s scores 14 points lower, like our Pyserini BM25. So Tool-REX's Table 2 was computed with the instruction, which leaks the gold label (FP2, `docs/data_audit.md` §4). The study does not use it (DEC-4).
-- **Qwen3-Embedding-0.6B: pending one short Delta job.** The same check (`qwen3-emb-inst`) needs the 7,960 queries re-encoded with the instruction: a few minutes on one GPU, reusing the saved document embeddings (§8). Without the instruction, the study setting is 14 points below the paper, the same gap as BM25.
-- **Part 2 (`dfull`), BM25 only so far:** Code and Customized match within 0.5 points; Web is 2.3 points high (nDCG@10). Not investigated yet. Qwen3 and Tool-Embed follow on Delta.
+Status (2026-12-09; details in §5):
+- **E-B1 Part 1 (`d0`): passed.** Both retrievers reproduce Tool-REX's `d0` rows in their setting, with ToolRet's per-query instruction before each query: BM25 (`bm25s-inst`) within 0.2 points in every cell, Qwen3-Embedding-0.6B (`qwen3-emb-inst`) within 0.4. Without the instruction, both score about 14 points lower. So Tool-REX's Table 2 was computed with the instruction, which leaks the gold label (FP2, `docs/data_audit.md` §4). The study does not use it (DEC-4).
+- **E-B1 Part 2 (`dfull`):**
+  - Qwen3: passed, within 0.4 points in every cell, Web included.
+  - BM25: Code and Customized within 0.5; Web 2.3 points high, explained by the data release (team decision, §5).
+  - Tool-Embed-0.6B: pending one short Delta job (`tool-embed-inst`, queries only, §8). In the study setting it is 17.5 points below the paper, the same instruction effect, so that number cannot be compared.
 - **The study's settings are unchanged** (DEC-4), so the FP3 pilot pools stand, and the test oracle is frozen from the existing Qwen3 `d0` cache (§7).
 
 ## 1. Sources
@@ -99,24 +101,36 @@ All 7,960 queries, `--gold toolret`, task-averaged as Tool-REX (§3). nDCG@10 / 
 | `bm25s` (bm25s, no instruction) | 19.05 / 24.74 | 21.21 / 28.23 | 26.76 / 32.38 | 22.34 / 28.45 | −14.1 / −17.9 |
 | `bm25` (study: Pyserini, no instruction) | 21.93 / 28.73 | 21.08 / 27.34 | 24.72 / 30.23 | 22.58 / 28.77 | −13.8 / −17.6 |
 | `qwen3-emb` (study: model-card instruction) | 30.10 / 38.78 | 28.60 / 40.18 | 28.59 / 34.35 | 29.10 / 37.77 | −14.0 / −15.0 |
-| `qwen3-emb-inst` (Tool-REX's `is_inst`) | pending (§8) | | | | |
+| **`qwen3-emb-inst`** (Tool-REX's `is_inst`: Qwen3, per-query instruction) | 38.03 / 45.82 | 48.66 / 62.55 | 42.53 / 49.87 | 43.08 / 52.75 | **−0.1 / −0.1** |
 
 - `bm25s-inst` is within 0.2 points of Tool-REX in every cell, so the **BM25 part of the gate passes in Tool-REX's setting**. Their numbers depend on the instruction: without it the same library loses 14 points of nDCG@10.
 - Pyserini and bm25s agree without the instruction (22.6 against 22.3), so the library choice moves the study's BM25 by less than a point at this level.
-- Qwen3 without the instruction is 14 points below the paper, the size of the BM25 instruction effect. `qwen3-emb-inst` tests whether the instruction explains it as well. If it does not, Part 1 fails for Qwen3 and we stop and report (`PLAN.md` Phase 4).
+- `qwen3-emb-inst` is within 0.4 points of Tool-REX in every cell (largest: Web Recall@10, −0.35), so the **Qwen3 part of the gate passes** too (2026-12-09; Delta job 25071723, queries re-encoded against `qwen3-emb`'s document embeddings). Qwen3 without the instruction is 14 points below the paper, the size of the BM25 instruction effect: the instruction explains both gaps.
 - Micro averages (per query) give different numbers (§5 tables below); only the task averages match.
 
-### E-B1 Part 2 (`dfull`), BM25 only, 2026-12-05
+### E-B1 Part 2 (`dfull`), 2026-12-05 (BM25) and 2026-12-09 (Qwen3, Tool-Embed)
+
+Same settings as Part 1. Each "ours" row is followed by Tool-REX's (§2).
 
 | Retriever | Web | Code | Customized | Avg. | Δ Avg. |
 |---|---|---|---|---|---|
 | `bm25s-inst` | 30.81 / 38.48 | 45.14 / 58.51 | 43.94 / 49.93 | 39.96 / 48.97 | +0.6 / +0.8 |
-| Tool-REX (§2) | 28.46 / 35.85 | 45.16 / 58.59 | 44.43 / 50.08 | 39.35 / 48.17 | |
+| Tool-REX BM25s | 28.46 / 35.85 | 45.16 / 58.59 | 44.43 / 50.08 | 39.35 / 48.17 | |
+| **`qwen3-emb-inst`** | 38.79 / 46.88 | 48.74 / 62.87 | 42.24 / 48.72 | 43.26 / 52.82 | **−0.0 / −0.1** |
+| Tool-REX Qwen3-Embedding-0.6B | 38.87 / 47.24 | 48.62 / 62.72 | 42.40 / 48.71 | 43.30 / 52.89 | |
+| `tool-embed-inst` | pending (§8) | | | | |
+| `tool-embed` (study: stored prompt, no per-query instruction; not comparable) | 32.06 / 41.93 | 21.78 / 31.05 | 37.91 / 45.70 | 30.58 / 39.56 | −17.5 / −19.6 |
+| Tool-REX Tool-Embed-0.6B | 42.41 / 53.07 | 49.89 / 64.11 | 51.99 / 60.29 | 48.10 / 59.16 | |
+
+**Qwen3 passes Part 2**: within 0.4 points in every cell (largest: Web Recall@10, −0.36; Delta job 25110066). **Tool-Embed** is pending `tool-embed-inst` (§8), the same per-query-instruction check, which no job had been planned for. The study-setting row is 17.5 points low, like Qwen3 and BM25 without the instruction (14 points). If `tool-embed-inst` is still outside tolerance, the next suspect is Tool-REX's generic code path for HF model names (first-token pooling, 2,048 tokens; §3). We then stop and report, and tune nothing.
+
+BM25:
 
 Web is 2.3 / 2.6 points high: **outside tolerance**; Code and Customized are within 0.5. Checked 2026-12-06:
 - Tool-REX-Tools has a single data upload (`ce8f8215…`, 2026-01-17; `89a6d1eb…` only edits the README), and `Lux1997/Tool-DE-Tools` redirects to the same repository. So the expanded documents behind the paper's numbers (October 2025) are not published, and the gap cannot be traced from our side.
 - Our `dfull` is byte-identical to the released `documentation` text, which is what Tool-REX's code indexes (`get_doc_text`), including the 11 documents encoded twice (§4, Q5). The difference is therefore in their data or code at the time of the paper, not in our view.
-- **Proposed (team decides, `PLAN.md` Phase 4 GATE):** record Part 2 for BM25 as passing on Code and Customized and explained on Web (a later release of the expansions), and say so in the paper. Qwen3 and Tool-Embed Part 2 run on Delta (§8).
+- Qwen3 matches on Web with the same released documents (above). That neither confirms nor rules out a different release: Qwen3 barely responds to the Tool-REX fields (E-B2, below), so changed expansions would hardly move it.
+- **Proposed (team decides, `PLAN.md` Phase 4 GATE):** record Part 2 for BM25 as passing on Code and Customized and explained on Web (a later release of the expansions), and say so in the paper.
 
 ### FP3: BM25 on the static index views (2026-11-19)
 
@@ -166,7 +180,17 @@ The logs show a tokenizer warning for tools longer than 8,192 tokens (longest ab
 | `d0_whenlim` | 0.507 [0.497, 0.517] | +0.000 [−0.002, +0.003] | 84 / 77 |
 | `dfull` | 0.505 [0.495, 0.515] | −0.002 [−0.005, +0.002] | 162 / 162 |
 
-nDCG@10 deltas: BM25 +0.023 (`d0_func`), +0.023 (`d0_tags`), +0.003 (`d0_whenlim`), +0.030 (`dfull`), all CIs above or at 0; Qwen3 within ±0.003, with `d0_tags` (−0.002) and `dfull` (−0.003) just below 0. So for the static views the H1 retrieval side holds for BM25 (every Tool-REX field helps, the full expansion most), while the general dense retriever is indifferent to them: the views reshuffle about 2–4% of its hits in both directions.
+| Tool-Embed-0.6B | Recall@10 [95% CI] | Δ vs `d0` [95% CI] | fixed / broken |
+|---|---|---|---|
+| `d0` | 0.506 [0.497, 0.516] | baseline | |
+| `d0_func` | 0.509 [0.499, 0.519] | +0.003 [+0.000, +0.005] | 88 / 61 |
+| `d0_tags` | 0.508 [0.498, 0.518] | +0.002 [−0.001, +0.004] | 73 / 56 |
+| `d0_whenlim` | 0.508 [0.498, 0.518] | +0.001 [−0.001, +0.003] | 58 / 41 |
+| `dfull` | 0.514 [0.504, 0.523] | +0.007 [+0.004, +0.010] | 125 / 57 |
+
+Tool-Embed added 2026-12-09 (Delta jobs 25071750–25071754; the BM25 and Qwen3 numbers reran identically). Its nDCG@10: `d0` 0.395, deltas +0.004 (`d0_func`), +0.001 (`d0_tags`), +0.001 (`d0_whenlim`), +0.005 (`dfull`).
+
+nDCG@10 deltas: BM25 +0.023 (`d0_func`), +0.023 (`d0_tags`), +0.003 (`d0_whenlim`), +0.030 (`dfull`), all CIs above or at 0; Qwen3 within ±0.003, with `d0_tags` (−0.002) and `dfull` (−0.003) just below 0. So for the static views the H1 retrieval side holds for BM25 (every Tool-REX field helps, the full expansion most), while the general dense retriever is indifferent to them: the views reshuffle about 2–4% of its hits in both directions. Tool-Embed, trained on expanded documents, gains only a little from them (`dfull` +0.007 Recall@10, CI above 0; 125 fixed against 57 broken). In the study setting (no per-query instruction) it is level with Qwen3 overall (Recall@10 0.506 against 0.507 on `d0`).
 
 ## 6. FP3 pilot retrieval settings
 
@@ -316,7 +340,8 @@ From `qwen3-emb` `d0` (DEC-3). Table from `odtr pools report`. "Gold injected" m
 
 - **dev** (FP3): frozen 2026-11-29T02:34:46Z, manifest `sha256:3775393ad4bb28f4f0540eaff42f8338d76a9bcac5991a926681450b8ebc243e`.
 - **test** (FP4, HO-6): added 2026-12-06T01:40:44Z with `odtr pools build-oracle --split test`. The new manifest is **`sha256:66074147706914dd0799a60f0887f8007ad4d9341c769a25647d4d22b04d5cc2`**; it lists `dev.jsonl` with the same hash as before (`e6af2401…`, the file is unchanged) and records the dev freeze under `extends` (`pools.extend_manifest`). The runner reads both splits from this one directory and checks this manifest. DEC-4 kept the Qwen3 query instruction, so no Qwen3 cache was rebuilt first.
-- Test retrieved pools: BM25 and Qwen3 on the five static index views, 600 queries each, built from the same caches as dev. All 22 pool files validate (`odtr pools validate`). Committed under `results/pilot/data/pools/`, where `make pilot-inputs` and the Delta jobs read them.
+- Test retrieved pools: BM25 and Qwen3 on the five static index views, 600 queries each, built from the same caches as dev. All 22 pool files validate (`odtr pools validate`).
+- Tool-Embed retrieved pools (2026-12-09, HO-8 in part): the five static index views, dev (300) and test (600). With them, all 32 pool files validate. Committed under `results/pilot/data/pools/`, where `make pilot-inputs` and the Delta jobs read them.
 
 | Split | Group | Pools | Gold injected | Rate |
 |---|---|---|---|---|
@@ -331,12 +356,13 @@ From `qwen3-emb` `d0` (DEC-3). Table from `odtr pools report`. "Gold injected" m
 
 ## 8. FP4 indexing: commands (code complete, 2026-12-06)
 
-What still needs a GPU is run on NCSA Delta by Akshay (only he can log in). Every job is under one hour (`TEAM.md` §3). The Delta scripts belong to WS-C; until they take a retriever argument (the issue drafted for WS-C), the same steps run by hand on Delta as below. Each step writes `cache/{retriever}/{view}.parquet` and `indexes/{retriever}/{view}/source.json`; send both back, and the job log.
+What still needs a GPU is run on NCSA Delta by Akshay (only he can log in). Every job is under one hour (`TEAM.md` §3). The Delta scripts belong to WS-C and take any dense retriever and views (`submit.sh embed <retriever> [views]`, `docs/serving.md` §9); the by-hand steps below do the same. Each step writes `cache/{retriever}/{view}.parquet` and `indexes/{retriever}/{view}/source.json`; send both back, and the job log.
 
 | Step | Retriever and views | Where | Cost |
 |---|---|---|---|
-| E-B1 Part 1 and 2, Qwen3 | `qwen3-emb-inst`, `d0` and `dfull` | Delta (queries only: reuses `indexes/qwen3-emb/{view}/doc_embeddings.npy` if still there) | minutes; one view ~15 min if the document embeddings are gone |
-| Tool-Embed, static views (Mon 7) | `tool-embed`, `d0 d0_func d0_tags d0_whenlim dfull` | Delta, one job per view | ~1.2 GPU-hours |
+| E-B1 Part 1 and 2, Qwen3 | `qwen3-emb-inst`, `d0` and `dfull` | Delta (queries only: reuses `indexes/qwen3-emb/{view}/doc_embeddings.npy` if still there) | done 2026-12-07/08 (jobs 25071723, 25110066) |
+| Tool-Embed, static views (Mon 7) | `tool-embed`, `d0 d0_func d0_tags d0_whenlim dfull` | Delta, one job per view | done 2026-12-08 (jobs 25071750–25071754) |
+| E-B1 Part 2, Tool-Embed | `tool-embed-inst`, `dfull` | Delta (queries only: reuses `indexes/tool-embed/dfull/doc_embeddings.npy` if still there) | minutes; ~15 min if the document embeddings are gone |
 | Generated views (Tue 8, after HO-7) | `qwen3-emb` and `tool-embed`, `d0_queries dcon` | Delta, right after generation (the full views are made there) | ~0.5 GPU-hours |
 | Generated views, BM25 (Tue 8) | `bm25`, `d0_queries dcon` | WS-B's Mac (Pyserini needs JDK 21, which `setup.sh` does not install on Delta): Akshay sends `views/d0_queries.parquet` and `views/dcon.parquet` | CPU, minutes |
 | `d_errfb` (Wed 9, after HO-11) | all three, `d_errfb` | as the generated views | as above |
@@ -356,6 +382,8 @@ snapshot_download('mangopy/ToolRet-Queries', repo_type='dataset',
 # in the job: one retriever, the views of that job
 uv run --no-sync odtr retrieval build --retriever qwen3-emb-inst --view d0 --view dfull
 uv run --no-sync odtr retrieval build --retriever tool-embed --view d0      # one view per job
+# or with WS-C's scripts (they read the retriever from configs/base.yaml):
+bash scripts/delta/submit.sh embed tool-embed-inst dfull
 ```
 
 The log must show `encoder: <model> on cuda:0, fp32` per view. On the Mac, once the archives are back:
@@ -363,6 +391,7 @@ The log must show `encoder: <model> on cuda:0, fp32` per view. On the Mac, once 
 ```bash
 odtr retrieval evaluate --retriever qwen3-emb-inst --view d0 --gold toolret --out "$ODTR_DATA_ROOT/metrics/qwen3-emb-inst_d0.json"
 odtr retrieval evaluate --retriever tool-embed --view dfull --gold toolret --out "$ODTR_DATA_ROOT/metrics/tool-embed_dfull.json"
+odtr retrieval evaluate --retriever tool-embed-inst --view dfull --gold toolret --out "$ODTR_DATA_ROOT/metrics/tool-embed-inst_dfull.json"
 odtr retrieval build --retriever bm25 --view d0_queries --view dcon       # generated views, Mac
 odtr retrieval compare --retriever bm25 --retriever qwen3-emb --retriever tool-embed --out "$ODTR_DATA_ROOT/metrics/e-b2.json"   # E-B2
 odtr retrieval compare --retriever bm25 --view d_errfb --exclude-split dev --out "$ODTR_DATA_ROOT/metrics/e-b2_errfb_nondev.json"  # per retriever

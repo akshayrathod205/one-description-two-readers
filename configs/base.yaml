@@ -137,3 +137,15 @@ retrieval:
       max_seq_length: 8192
       batch_size: 16
       max_batch_tokens: 16384
+    # Tool-Embed the same way, for E-B1 Part 2 (`dfull` only; Tool-REX reports no Tool-Embed
+    # row on `d0`). Reuses tool-embed's document embeddings.
+    tool-embed-inst:
+      type: dense
+      replication_only: true
+      embedder: tool-embed-0.6b
+      query_instruction: ""
+      toolret_instruction: "Instruct: {instruction}\nQuery:{query}"
+      doc_embeddings_from: tool-embed
+      max_seq_length: 8192
+      batch_size: 16
+      max_batch_tokens: 16384
