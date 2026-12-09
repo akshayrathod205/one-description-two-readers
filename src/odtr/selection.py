@@ -93,8 +93,10 @@ _WRAPPING = " \t\r\n`'\"*"
 # A leading label copied from the card template, e.g. "Tool name: get_weather".
 _LABEL = re.compile(r"^tool(\s*name)?\s*:\s*", re.IGNORECASE)
 _TRAILING_PUNCT = ".,;:!"
-# A trailing call signature that some catalog names carry, e.g. "solve(x, y)" (562 tools).
-_SIGNATURE = re.compile(r"\s*\(.*\)\s*$", re.DOTALL)
+# A trailing call signature that some catalog names carry, e.g. "solve(x, y)" (562 tools), with
+# an optional return type, e.g. "describe_object(image_patch: ImagePatch, ...) -> str" (525 more,
+# nearly all craft_Vqa; E-C1 r1, 2026-12-08: 8B answered the bare name and was marked a failure).
+_SIGNATURE = re.compile(r"\s*\(.*\)\s*(->.*)?$", re.DOTALL)
 
 
 def _clean(text: str) -> str:

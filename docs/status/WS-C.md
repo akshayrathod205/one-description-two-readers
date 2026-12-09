@@ -1,5 +1,5 @@
 # Status — WS-C (Selection and serving)
-Last updated: 2026-12-07 by Akshay (Claude Code session)
+Last updated: 2026-12-08 by Akshay (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -11,6 +11,10 @@ Last updated: 2026-12-07 by Akshay (Claude Code session)
   - Gemini, 2 runs (`pilot_api` block), local, commit `0c1a49a`, clean.
 
 ## In progress
+- **2026-12-08, branch `ws-c/fp4-jobs`: Delta results and E-C1 r1.**
+  - All 14 queued jobs completed (exit 0): Tool-Embed on the 5 static views, `qwen3-emb-inst` on `d0` and `dfull` (archives to WS-B), the 200-tool generation pilot for `d0_queries` and `dcon` (200/200, 0 failed; archives to WS-A), and the `tune` block for 1.7B and 8B (`runs_tune/r1`, 300 records per run, 0 errors).
+  - E-C1 r1, oracle accuracy (dev, 300 queries): 8B 0.383 (`d0`) / 0.400 (`dfull`), 1.7B 0.310 / 0.313; parse failures 13–14 per run. The 8B used the `[k]` suffixes on shared names.
+  - **DEC-9 step 2 extended:** the signature rule now also strips a return type (`... -> str`; 525 catalog names, nearly all craft_Vqa), which caused 8 of the 8B's 14 parse failures (6 of them the gold tool). Re-parsed r1: 8B parse failures 14 → 6, accuracy +0.020; 1.7B 13–14 → 9; no parsed answer changed. New test `test_parser_matches_names_without_a_signature_and_return_type`. A parser change needs no new runs (the prompt hash is unchanged).
 - **2026-12-07, same branch: step 3 of the FP4 sprint (due Sun 6): the selection job and the kill-and-restart test.**
   - **Kill-and-restart (runner):** a job killed while appending a record left half a line in `records.jsonl`, and the resume then failed reading it. `drop_partial_record` (in `_execute`) cuts it off; that query is called again. `plan` counts only complete records. Unit test `test_run_killed_mid_write_resumes_without_loss_or_repeat` (fails without the fix) and a `dryrun.sh` check on Delta's filesystem.
   - **`select.sbatch`** (replaces `pilot.sbatch`, deleted; in git history): one block and one selector as a chain of 55-minute jobs: plan first (nothing ready: stop before vLLM and cancel the chain), vLLM via `vllm.sh`, `check-endpoint`, `run-block` until 3 minutes before the limit, archive of the block's run directories. `submit.sh select <block> <selector>` with `RUNS_DIR` (one per E-C1 prompt revision: `tune`'s `oracle/d0` run has the DEC-6 run's ID), `JOBS`, `CONCURRENCY`, `PARTITION`; chain length from the plan's calls (per job: 1.7B 10,000, 4B 4,000, 8B 3,000).

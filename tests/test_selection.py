@@ -166,6 +166,20 @@ def test_parser_matches_names_without_their_call_signature(raw, expected):
     assert parse_output(raw, SIGNED)[1] == expected
 
 
+def test_parser_matches_names_without_a_signature_and_return_type():
+    # craft_Vqa names (E-C1 r1): the selector answers the bare function name.
+    cands = [
+        ("a", "describe_object(image_patch: ImagePatch, object_name: str) -> str"),
+        ("b", "query_object_state(image_patch: ImagePatch, object_name: str, query: str) -> str"),
+        ("c", "list_items(df) -> List[str]"),
+    ]
+    assert parse_output("describe_object", cands)[1] == "a"
+    assert parse_output("`query_object_state`", cands)[1] == "b"
+    assert parse_output("list_items", cands)[1] == "c"
+    assert parse_output(cands[0][1], cands)[1] == "a"  # the full name still matches exactly
+    assert parse_output("describe", cands) == (None, None)  # still no prefix matching
+
+
 def test_parser_full_names_win_over_signature_stripped_names():
     cands = [("a", "solve(x)"), ("b", "solve")]
     assert parse_output("solve", cands) == ("solve", "b")
