@@ -1,5 +1,5 @@
 # Status — WS-C (Selection and serving)
-Last updated: 2026-12-08 by Akshay (Claude Code session)
+Last updated: 2026-12-10 by Akshay (Claude Code session)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -11,6 +11,11 @@ Last updated: 2026-12-08 by Akshay (Claude Code session)
   - Gemini, 2 runs (`pilot_api` block), local, commit `0c1a49a`, clean.
 
 ## In progress
+- **2026-12-10, branch `ws-c/card-cap`: DEC-9 step 5, the card length cap (team agreed).**
+  - `cap_card_text` and `selection.card_max_chars: 6000` (`configs/base.yaml`): a card text over 6,000 characters is cut and ends with ` [...]`, in every prompt (runs and `check-endpoint`). Two tests.
+  - Why: the 5 `webtools_music` tools (40–68k-token docs) made 13–14 of 600 BM25 test prompts too long for Qwen3's 32k context. With the cap, 0 of 18,900 dev and test prompts are over the limit (largest 19,654 tokens, Qwen tokenizer). Cuts 145–147 tools per view (0.3%).
+  - The DEC-6 run (job 25135926, clean commit `7d54ab6`, 0.403, sent to WS-A as HO-10) predates the cap: 20 of its 300 pools contain a card the cap cuts. Rerun proposed into `RUNS_DIR=runs_dec6` (5 minutes on one GPU) so `d_errfb` is built from the frozen setup.
+  - The 5 tools stay in the catalog: WS-A gives them their `d0` text in `dcon` and `d0_queries` (agreed 2026-12-10).
 - **2026-12-08, branch `ws-c/fp4-jobs`: Delta results and E-C1 r1.**
   - All 14 queued jobs completed (exit 0): Tool-Embed on the 5 static views, `qwen3-emb-inst` on `d0` and `dfull` (archives to WS-B), the 200-tool generation pilot for `d0_queries` and `dcon` (200/200, 0 failed; archives to WS-A), and the `tune` block for 1.7B and 8B (`runs_tune/r1`, 300 records per run, 0 errors).
   - E-C1 r1, oracle accuracy (dev, 300 queries): 8B 0.383 (`d0`) / 0.400 (`dfull`), 1.7B 0.310 / 0.313; parse failures 13–14 per run. The 8B used the `[k]` suffixes on shared names.

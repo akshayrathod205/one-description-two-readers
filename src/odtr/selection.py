@@ -163,6 +163,24 @@ def disambiguate(cards: Sequence[ViewRow]) -> list[ViewRow]:
     return out
 
 
+CARD_CUT_MARKER = " [...]"
+
+
+def cap_card_text(cards: Sequence[ViewRow], max_chars: int | None) -> list[ViewRow]:
+    """DEC-9 step 5: a card text longer than `max_chars` keeps its first `max_chars` characters
+    and ends with CARD_CUT_MARKER; other cards are unchanged. The same rule for every view and
+    selector, so a prompt never exceeds the context (E-C1, 2026-12-10: tools with 40-68k-token
+    documentation made 13-14 of 600 BM25 test prompts too long). None: no cap."""
+    if max_chars is None:
+        return list(cards)
+    return [
+        c.model_copy(update={"text": c.text[:max_chars] + CARD_CUT_MARKER})
+        if len(c.text) > max_chars
+        else c
+        for c in cards
+    ]
+
+
 def render_cards(card_template: str, cards: Sequence[ViewRow]) -> str:
     """Candidates in pool order, one card each (PLAN.md Phase 6)."""
     return "\n".join(card_template.format(name=c.name, text=c.text) for c in cards)
@@ -179,6 +197,7 @@ def render_prompt_from_base(
     sel = base["selection"]
     system = (REPO_ROOT / sel["system_prompt"]).read_text(encoding="utf-8").strip()
     card_tpl = (REPO_ROOT / sel["card_template"]).read_text(encoding="utf-8")
+    cards = cap_card_text(cards, sel.get("card_max_chars"))
     return system, f"Request: {query}\n\nCandidate tools:\n\n{render_cards(card_tpl, cards)}"
 
 
