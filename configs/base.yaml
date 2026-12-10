@@ -17,6 +17,11 @@ selection:
   # Repo-relative. Protected files: changes go through the integration owner.
   system_prompt: prompts/selector_system.txt
   card_template: prompts/card_template.txt
+  # DEC-9 step 5 (2026-12-10): a card's text longer than this is cut to it and ends with
+  # CARD_CUT_MARKER, so ten cards always fit Qwen3's 32,768-token context (at most about 3,200
+  # Qwen tokens per card over the whole catalog). Characters, not tokens, so every selector
+  # (Gemini included) sees the same text. Cuts about 0.3% of tools; the median text is 114 tokens.
+  card_max_chars: 6000
 
 # Relative to $ODTR_DATA_ROOT (TEAM.md §5: no shared disk, nobody hard-codes paths).
 data_paths:

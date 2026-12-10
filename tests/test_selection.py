@@ -29,14 +29,17 @@ from odtr.contracts import (
     write_parquet,
 )
 from odtr.selection import (
+    CARD_CUT_MARKER,
     PREFLIGHT_MESSAGE,
     Completion,
     MockSelector,
     OpenAISelector,
+    cap_card_text,
     disambiguate,
     expand_block,
     parse_output,
     plan_block,
+    render_prompt_from_base,
     run,
     run_block,
     run_config_name,
@@ -85,6 +88,28 @@ def test_parser_refuses_duplicate_names():
 
 def _card(tool_id, name):
     return ViewRow(tool_id=tool_id, name=name, text="t", n_words=1)
+
+
+def _long_card(tool_id, n_chars):
+    return ViewRow(tool_id=tool_id, name=tool_id, text="x" * n_chars, n_words=1)
+
+
+def test_cap_cuts_only_cards_over_the_limit_and_marks_them():
+    cards = [_long_card("a", 10), _long_card("b", 11), _long_card("c", 50)]
+    out = cap_card_text(cards, 10)
+    assert out[0] is cards[0]  # at the limit: unchanged
+    assert out[1].text == "x" * 10 + CARD_CUT_MARKER
+    assert out[2].text == "x" * 10 + CARD_CUT_MARKER
+    assert [c.name for c in out] == ["a", "b", "c"]  # names and order kept
+    assert cap_card_text(cards, None) == cards  # no cap configured
+
+
+def test_prompt_applies_the_configured_card_cap():
+    base = load_base()
+    cap = base["selection"]["card_max_chars"]
+    _, user = render_prompt_from_base(base, "q", [_long_card("big", cap * 10), _card("s", "s")])
+    assert "x" * cap + CARD_CUT_MARKER in user
+    assert "x" * (cap + 1) not in user
 
 
 def test_disambiguate_numbers_only_shared_names_in_pool_order():
