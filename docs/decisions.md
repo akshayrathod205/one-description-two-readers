@@ -48,8 +48,8 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
   - **ToolRet's per-query `instruction` field is never used in the study.** It is used only to check the replication, by the retrievers marked `replication_only` (`bm25s-inst`, `qwen3-emb-inst`, `tool-embed-inst`), whose caches are never pooled.
 - Why:
   - FP2 and `docs/data_audit.md` §4: ToolRet generated the per-query instructions with access to the gold tools, so they leak the label into the query.
-  - E-B1 Part 1 shows that Tool-REX's Table 2 used them: bm25s with the instruction reproduces their BM25 `d0` row within 0.2 points; without it, 14 points lower (`docs/replication.md` §5). Qwen3 confirms it (2026-12-09): with the instruction within 0.4 points of their `d0` and `dfull` rows, without it 14 points lower. So the gate is checked in their setting, and the study's numbers are not comparable with Table 2.
-  - Tool-Embed: its own stored prompt, rather than Tool-REX's generic code path (which reaches it by HF name with first-token pooling; `docs/replication.md` §3).
+  - E-B1 Part 1 shows that Tool-REX's Table 2 used them: bm25s with the instruction reproduces their BM25 `d0` row within 0.2 points; without it, 14 points lower (`docs/replication.md` §5). Qwen3 and Tool-Embed confirm it (2026-12-09): with the instruction, Qwen3 is within 0.4 points of their `d0` and `dfull` rows and Tool-Embed within 0.6 of its `dfull` row; without it, both are 14–18 points lower. So the gate is checked in their setting, and the study's numbers are not comparable with Table 2.
+  - Tool-Embed: its own stored prompt, rather than Tool-REX's generic code path (which reaches it by HF name with first-token pooling; `docs/replication.md` §3). With the instruction, this setting reproduces their Tool-Embed row, so the choice does not set the study apart from the paper.
 - Date: 2026-12-05 (FP3 pilot setting since 2026-11-19)
 
 ## DEC-5: Generator LLM for generated views
