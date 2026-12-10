@@ -1,8 +1,9 @@
 # Status — WS-B (Retrieval and pools)
-Last updated: 2026-12-09 by Ganesh (Claude Code session; branch `ws-b/fp4-tool-embed-gate` from main at `7d54ab6`)
+Last updated: 2026-12-10 by Ganesh (Claude Code session; branch `ws-b/dec5-context-overflow-fallback` from main at `59ecc83`)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
+- **E-B1 Part 2 for Tool-Embed passed, merged 2026-12-09 (`87e60e7`, branch `ws-b/fp4-tool-embed-gate`):** `tool-embed-inst` `dfull` within 0.6 points of Tool-REX in every cell (Avg. 48.22 / 59.38 against 48.10 / 59.16). E-B1 now passes for every retriever the paper reports, in Tool-REX's setting, except BM25 Web on `dfull` (+2.3, team decision pending). The §3 question about Tool-REX's generic HF-name path is settled.
 - **Merged to main 2026-12-09 (`cd94dd5`, branch `ws-b/fp4-results`):**
   - **E-B1 Qwen3 passed**, Part 1 and Part 2 (`qwen3-emb-inst`, within 0.4 points in every cell).
   - **Tool-Embed retrieved pools (part of HO-8)**, five static index views, dev (300) and test (600): `results/pilot/data/pools/retrieved/tool-embed/`. All 32 pool files validate. With them, 15 of the 24 `unified` cells per selector have pools; the other 9 wait for `d0_queries`, `dcon`, `d_errfb`.
@@ -27,11 +28,11 @@ Last updated: 2026-12-09 by Ganesh (Claude Code session; branch `ws-b/fp4-tool-e
 - **FP3 report section "Retrieval and pools"** and DEC-3 decided: merged 2026-11-29 (PR from `ws-b/fp3-report-section`). The section is folded into the submitted FP3 report.
 
 ## In progress
-- **Branch `ws-b/fp4-tool-embed-gate` (2026-12-09, docs only): E-B1 Part 2 for Tool-Embed passed.**
-  - `tool-embed-inst` `dfull` (Delta job 25140136; queries only, against `tool-embed`'s document embeddings): within 0.6 points of Tool-REX in every cell (Avg. 48.22 / 59.38 against 48.10 / 59.16; largest Web Recall@10 +0.51). Received checks as before (view hash, settings, `cuda:0, fp32`).
-  - **E-B1 now passes for every retriever the paper reports, in Tool-REX's setting**, except BM25 Web on `dfull` (+2.3, team decision pending). Qwen3 and Tool-Embed match on Web with the same documents.
-  - The §3 question about Tool-REX's generic HF-name code path is settled: our last-token, 8,192-token setting reproduces their row.
-  - Files: `docs/replication.md` (status, §3, §5, §8), DEC-4 in `docs/decisions.md`, this file.
+- **Branch `ws-b/dec5-context-overflow-fallback` (2026-12-10): a WS-A change, made by WS-B at Akshay's request (integration owner; Samarth busy).** Not WS-B work; WS-A owns the files and the review (Samarth, or Akshay).
+  - DEC-5 exception agreed by the team on 2026-12-10: a prompt longer than Qwen3-8B's 32,768-token context (5 `webtools_music` tools in the full-catalog `dcon` run) falls back to `d0`, like a cut output. Other endpoint errors stay retryable.
+  - `src/odtr/views/generation.py`: `falls_back_to_d0` (cut, unparseable, or context overflow), used by `d0_fallbacks`; docstrings of `d0_fallbacks` and `assemble`.
+  - `src/odtr/views/files.py`: `views report` counts fallbacks with the same rule. Beyond the handoff's wording, agreed with Ganesh: the old copy would have left the 5 tools out of `fell_back_to_d0`.
+  - Test `test_fallback_d0_covers_context_overflow_but_not_other_400s` (fails without the change); DEC-5's fallback bullet in `docs/decisions.md`.
 
 ## Blocked
 - Indexing `d0_queries` and `dcon` (rest of HO-8): needs **HO-7** (WS-A). Samarth's pilot review is merged (PR #35, prompts frozen), so the full-catalog generation (Akshay, about 7 GPU-hours) can start. Tool-Embed on the static views (the fallback) is done.

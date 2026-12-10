@@ -271,6 +271,43 @@ def test_fallback_d0_covers_only_unusable_outputs(tmp_path: Path) -> None:
     assert rows[1].text == TOOLS[1].d0_text
 
 
+def test_fallback_d0_covers_context_overflow_but_not_other_400s(tmp_path: Path) -> None:
+    """DEC-5 exception (2026-12-10): a prompt longer than the model's context can never
+    succeed, so it falls back to d0 like a cut output. Any other 400 stays retryable."""
+    log = tmp_path / "log.jsonl"
+    overflow = (
+        "This model's maximum context length is 32768 tokens. However, your prompt "
+        "contains at least 32769 input tokens."
+    )
+    replies = {"t1": overflow, "t2": "invalid request"}
+
+    def reply(body: dict) -> object:
+        for tool_id, message in replies.items():
+            if f"tool_{tool_id[1:]}" in body["messages"][0]["content"]:
+                return httpx2.Response(400, json={"error": {"message": message}})
+        return _chat("Good.")
+
+    V.generate("dcon", TOOLS, Endpoint(reply=reply).generator(), TEMPLATE, log, GUARD, GEN)
+    errors = {
+        e["tool_id"]: e["error"]
+        for e in map(json.loads, log.read_text(encoding="utf-8").splitlines())
+    }
+    assert errors["t1"].startswith("BadRequestError") and "maximum context length" in errors["t1"]
+    assert errors["t2"].startswith("BadRequestError")
+    assert V.d0_fallbacks(TOOLS, log) == ["t1"]
+    rows = V.assemble(TOOLS, log, fallback_d0=True)
+    assert [r.tool_id for r in rows] == [t.tool_id for t in TOOLS if t.tool_id != "t2"]
+    assert rows[0].text == TOOLS[0].d0_text
+    from odtr.contracts import write_parquet
+
+    write_parquet(tmp_path / "views" / "dcon.parquet", rows)
+    (tmp_path / "views" / "logs").mkdir()
+    log.rename(tmp_path / "views" / "logs" / "dcon.jsonl")
+    report = V.generation_report("dcon", tmp_path / "views", TOOLS)
+    assert report["fallback_tools"] == ["t1"] and report["fell_back_to_d0"] == 1
+    assert report["failed_by_error"] == {"BadRequestError": 2}  # every failure, by kind
+
+
 def test_rule3_is_checked_before_any_call(tmp_path: Path) -> None:
     guard = V.LeakGuard([])
     leaky = ToolRow(

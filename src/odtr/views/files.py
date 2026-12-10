@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from odtr.contracts import ToolRow, ViewRow, read_parquet
-from odtr.views.generation import OUTPUT_FAILURES, _read_log
+from odtr.views.generation import _read_log, falls_back_to_d0
 
 
 def read_tool_ids(path: Path) -> list[str]:
@@ -191,7 +191,7 @@ def generation_report(view_id: str, views_dir: Path, tools: list[ToolRow]) -> di
     fell_back = sorted(
         t
         for t, e in entries.items()
-        if not e.get("ok") and e.get("error") in OUTPUT_FAILURES and t in rows
+        if not e.get("ok") and falls_back_to_d0(e.get("error")) and t in rows
     )
     generated = [rows[t] for t in rows if entries.get(t, {}).get("ok")]
     tokens = sorted(

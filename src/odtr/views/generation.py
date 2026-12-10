@@ -328,6 +328,20 @@ def drop_partial_tail(path: Path) -> int:
 OUTPUT_FAILURES = ("output cut at max_tokens", "output did not parse")
 
 
+def _context_overflow(error: str | None) -> bool:
+    """The endpoint refused the prompt as longer than the model's context (a 400 from vLLM).
+    Unlike other endpoint errors it can never succeed on a retry, so DEC-5 treats it like
+    unusable output (exception of 2026-12-10)."""
+    return bool(error and error.startswith("BadRequestError") and "maximum context length" in error)
+
+
+def falls_back_to_d0(error: str | None) -> bool:
+    """A logged error that `--fallback-d0` replaces with the tool's `d0` text (DEC-5): output
+    cut or unparseable (`OUTPUT_FAILURES`), or a context-length overflow. Shared by
+    `d0_fallbacks` and `views report`, so both count the same tools."""
+    return error in OUTPUT_FAILURES or _context_overflow(error)
+
+
 def generate(
     view_id: str,
     tools: list[ToolRow],
@@ -444,25 +458,27 @@ def generate(
 
 
 def d0_fallbacks(tools: list[ToolRow], log_path: Path) -> list[str]:
-    """Tools whose latest call produced unusable output (`OUTPUT_FAILURES`: cut at
-    `max_tokens`, or unparseable), in catalog order. These are the tools `assemble` gives their
-    `d0` text with `fallback_d0` (DEC-5)."""
+    """Tools whose latest call can never give a usable output, in catalog order: output cut
+    at `max_tokens` or unparseable (`OUTPUT_FAILURES`), or a prompt longer than the model's
+    context (`_context_overflow`, DEC-5 exception of 2026-12-10). These are the tools
+    `assemble` gives their `d0` text with `fallback_d0`. Every other endpoint error (timeouts,
+    connection errors, other 400s) is not a fallback: it is retried with --retry-failed."""
     entries = _read_log(log_path)
     return [
         t.tool_id
         for t in tools
         if t.tool_id in entries
         and not entries[t.tool_id]["ok"]
-        and entries[t.tool_id].get("error") in OUTPUT_FAILURES
+        and falls_back_to_d0(entries[t.tool_id].get("error"))
     ]
 
 
 def assemble(tools: list[ToolRow], log_path: Path, fallback_d0: bool = False) -> list[ViewRow]:
     """View rows in catalog order, for every tool whose latest log entry parsed.
 
-    With `fallback_d0` (DEC-5, full catalog), each tool in `d0_fallbacks` gets its `d0` text
-    instead, so the view covers the catalog (Rule 8). The log keeps the failure, so every
-    fallback stays traceable."""
+    With `fallback_d0` (DEC-5, full catalog), each tool in `d0_fallbacks` (cut or unparseable
+    output, or a context-length overflow) gets its `d0` text instead, so the view covers the
+    catalog (Rule 8). The log keeps the failure, so every fallback stays traceable."""
     entries = _read_log(log_path)
     fallback = set(d0_fallbacks(tools, log_path)) if fallback_d0 else set()
     rows = []
