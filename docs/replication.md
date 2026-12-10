@@ -8,8 +8,8 @@ Status (2026-12-09; details in §5):
 - **E-B1 Part 1 (`d0`): passed.** Both retrievers reproduce Tool-REX's `d0` rows in their setting, with ToolRet's per-query instruction before each query: BM25 (`bm25s-inst`) within 0.2 points in every cell, Qwen3-Embedding-0.6B (`qwen3-emb-inst`) within 0.4. Without the instruction, both score about 14 points lower. So Tool-REX's Table 2 was computed with the instruction, which leaks the gold label (FP2, `docs/data_audit.md` §4). The study does not use it (DEC-4).
 - **E-B1 Part 2 (`dfull`):**
   - Qwen3: passed, within 0.4 points in every cell, Web included.
-  - BM25: Code and Customized within 0.5; Web 2.3 points high, explained by the data release (team decision, §5).
-  - Tool-Embed-0.6B: pending one short Delta job (`tool-embed-inst`, queries only, §8). In the study setting it is 17.5 points below the paper, the same instruction effect, so that number cannot be compared.
+  - Tool-Embed-0.6B: passed (`tool-embed-inst`, 2026-12-09), within 0.6 points in every cell, Web included. In the study setting it is 17.5 points lower: the same instruction effect.
+  - BM25: Code and Customized within 0.5; Web 2.3 points high, proposed as explained by the data release (team decision, §5).
 - **The study's settings are unchanged** (DEC-4), so the FP3 pilot pools stand, and the test oracle is frozen from the existing Qwen3 `d0` cache (§7).
 
 ## 1. Sources
@@ -59,7 +59,7 @@ Notes:
 | BM25 | **bm25s 0.2.5**, `BM25()` defaults: k1 = 1.5, b = 0.75, method "lucene"; corpus `bm25s.tokenize(..., stopwords="en")`, queries `bm25s.tokenize(qtext)` (the library default "english", the same list), no stemmer (`example/eval-BM25.py` L120-121, L141). The paper (p. 5) also names BM25s | Study: **Pyserini** LuceneSearcher with default parameters (`PLAN.md` §2): k1 = 0.9, b = 0.4, Porter stemming. E-B1 only: `bm25s` and `bm25s-inst`, bm25s 0.2.5 with their settings (`retrieval.bm25s_rank`) |
 | BM25 query | `instruction + " " + query` when `is_inst` (eval-BM25.py L136-139, L177 sets `is_inst = True`) | Study: query text only. `bm25s-inst`: `"{instruction} {query}"` |
 | Dense, Qwen3 branch | for local checkpoint paths: left padding; `Instruct: {task}\nQuery:{query}` with task "Given a web search query, retrieve relevant passages that answer the query" (or the item's own instruction when `is_inst`); max_length 8192; last-token pooling; L2 normalization; documents get no instruction (`tool_de/eval.py` L33-46, L86-103, L139-144) | sentence-transformers with each model's stored modules (last-token pooling plus Normalize, left padding); query instruction per DEC-4; documents get no instruction |
-| Dense, HF model names | the Qwen3 branch is chosen only when the model name contains `"checkpoint"` (`load_model_tokenizer`). Names such as `Qwen/Qwen3-Embedding-0.6B` and `Lux1997/Tool-Embed-0.6B` miss it and fall back to the generic path: first-token (BOS) pooling, a 2048-token limit and an `"Instruct: {instruction}\nQuery: "` prefix (`tool_de/encode.py` L35-51, L78, L97; `eval.py` L123, L246-248). `example/embedding.py` runs Tool-Embed by its HF name | not replicated. We think it is unintended, but we can't confirm that. It matters for Tool-Embed in Part 2: if their Tool-Embed row came from this path, ours (last-token pooling, as the model's stored config says) can differ |
+| Dense, HF model names | the Qwen3 branch is chosen only when the model name contains `"checkpoint"` (`load_model_tokenizer`). Names such as `Qwen/Qwen3-Embedding-0.6B` and `Lux1997/Tool-Embed-0.6B` miss it and fall back to the generic path: first-token (BOS) pooling, a 2048-token limit and an `"Instruct: {instruction}\nQuery: "` prefix (`tool_de/encode.py` L35-51, L78, L97; `eval.py` L123, L246-248). `example/embedding.py` runs Tool-Embed by its HF name | not replicated. We think it is unintended, but we can't confirm that. It matters for Tool-Embed in Part 2: if their Tool-Embed row came from this path, ours (last-token pooling, as the model's stored config says) can differ. Settled 2026-12-09: `tool-embed-inst` matches their row within 0.6 points (§5) |
 | Index | FAISS `index_factory(dim, "Flat", METRIC_INNER_PRODUCT)`, top 100 (`eval.py` L323) | FAISS `IndexFlatIP`, top 100 (equivalent) |
 | Corpus | the whole catalog: `load_tools(category="all")` concatenates the three categories, once, before the per-task loop (`eval.py`, `eval_retrieval`; `eval-BM25.py`, `_load_all_tools`) | the whole catalog (44,453 tools) |
 | Averaging | per task, mean over that task's queries (`eval.py` L163-205). The example scripts take an unweighted mean over the 35 tasks; the paper's Avg. is the mean of the categories | `macro_tasks` in `odtr retrieval evaluate`: each task the mean over its queries, each category the mean over its tasks (`tasks/{category}`), Avg. the mean of the categories. A query's task is its ID without `_query_N` (35 tasks, Tool-REX's 35 dataset configs). Also reported: micro per category and `macro_categories` |
@@ -118,18 +118,20 @@ Same settings as Part 1. Each "ours" row is followed by Tool-REX's (§2).
 | Tool-REX BM25s | 28.46 / 35.85 | 45.16 / 58.59 | 44.43 / 50.08 | 39.35 / 48.17 | |
 | **`qwen3-emb-inst`** | 38.79 / 46.88 | 48.74 / 62.87 | 42.24 / 48.72 | 43.26 / 52.82 | **−0.0 / −0.1** |
 | Tool-REX Qwen3-Embedding-0.6B | 38.87 / 47.24 | 48.62 / 62.72 | 42.40 / 48.71 | 43.30 / 52.89 | |
-| `tool-embed-inst` | pending (§8) | | | | |
+| **`tool-embed-inst`** (Tool-REX's `is_inst`: Tool-Embed, per-query instruction) | 42.72 / 53.58 | 50.01 / 64.41 | 51.93 / 60.14 | 48.22 / 59.38 | **+0.1 / +0.2** |
 | `tool-embed` (study: stored prompt, no per-query instruction; not comparable) | 32.06 / 41.93 | 21.78 / 31.05 | 37.91 / 45.70 | 30.58 / 39.56 | −17.5 / −19.6 |
 | Tool-REX Tool-Embed-0.6B | 42.41 / 53.07 | 49.89 / 64.11 | 51.99 / 60.29 | 48.10 / 59.16 | |
 
-**Qwen3 passes Part 2**: within 0.4 points in every cell (largest: Web Recall@10, −0.36; Delta job 25110066). **Tool-Embed** is pending `tool-embed-inst` (§8), the same per-query-instruction check, which no job had been planned for. The study-setting row is 17.5 points low, like Qwen3 and BM25 without the instruction (14 points). If `tool-embed-inst` is still outside tolerance, the next suspect is Tool-REX's generic code path for HF model names (first-token pooling, 2,048 tokens; §3). We then stop and report, and tune nothing.
+**Qwen3 passes Part 2**: within 0.4 points in every cell (largest: Web Recall@10, −0.36; Delta job 25110066). **Tool-Embed passes Part 2**: within 0.6 points in every cell (largest: Web Recall@10, +0.51; Delta job 25140136, 2026-12-09, queries re-encoded against `tool-embed`'s document embeddings). Its study-setting row is 17.5 points lower, like Qwen3 and BM25 without the instruction (14 points). Matching with last-token pooling and 8,192 tokens also means Tool-REX's Tool-Embed row did not depend on its generic HF-name code path (first-token pooling, 2,048 tokens; §3), or that path gives the same result.
+
+The job logs for Tool-Embed show `lm_head.weight | UNEXPECTED` when the model loads: the checkpoint stores a language-model head that an embedding model does not use. It appears in all six Tool-Embed jobs (the five study views and `tool-embed-inst`) and does not affect the embeddings.
 
 BM25:
 
 Web is 2.3 / 2.6 points high: **outside tolerance**; Code and Customized are within 0.5. Checked 2026-12-06:
 - Tool-REX-Tools has a single data upload (`ce8f8215…`, 2026-01-17; `89a6d1eb…` only edits the README), and `Lux1997/Tool-DE-Tools` redirects to the same repository. So the expanded documents behind the paper's numbers (October 2025) are not published, and the gap cannot be traced from our side.
 - Our `dfull` is byte-identical to the released `documentation` text, which is what Tool-REX's code indexes (`get_doc_text`), including the 11 documents encoded twice (§4, Q5). The difference is therefore in their data or code at the time of the paper, not in our view.
-- Qwen3 matches on Web with the same released documents (above). That neither confirms nor rules out a different release: Qwen3 barely responds to the Tool-REX fields (E-B2, below), so changed expansions would hardly move it.
+- Qwen3 and Tool-Embed both match on Web with the same released documents (above). This fits the explanation, but does not prove it: both barely respond to the Tool-REX fields (E-B2, below), so changed expansions would hardly move them, while BM25 gains about 4 points on Web from them.
 - **Proposed (team decides, `PLAN.md` Phase 4 GATE):** record Part 2 for BM25 as passing on Code and Customized and explained on Web (a later release of the expansions), and say so in the paper.
 
 ### FP3: BM25 on the static index views (2026-11-19)
@@ -362,7 +364,7 @@ What still needs a GPU is run on NCSA Delta by Akshay (only he can log in). Ever
 |---|---|---|---|
 | E-B1 Part 1 and 2, Qwen3 | `qwen3-emb-inst`, `d0` and `dfull` | Delta (queries only: reuses `indexes/qwen3-emb/{view}/doc_embeddings.npy` if still there) | done 2026-12-07/08 (jobs 25071723, 25110066) |
 | Tool-Embed, static views (Mon 7) | `tool-embed`, `d0 d0_func d0_tags d0_whenlim dfull` | Delta, one job per view | done 2026-12-08 (jobs 25071750–25071754) |
-| E-B1 Part 2, Tool-Embed | `tool-embed-inst`, `dfull` | Delta (queries only: reuses `indexes/tool-embed/dfull/doc_embeddings.npy` if still there) | minutes; ~15 min if the document embeddings are gone |
+| E-B1 Part 2, Tool-Embed | `tool-embed-inst`, `dfull` | Delta (queries only: reuses `indexes/tool-embed/dfull/doc_embeddings.npy`) | done 2026-12-09 (job 25140136, about 2 minutes of encoding) |
 | Generated views (Tue 8, after HO-7) | `qwen3-emb` and `tool-embed`, `d0_queries dcon` | Delta, right after generation (the full views are made there) | ~0.5 GPU-hours |
 | Generated views, BM25 (Tue 8) | `bm25`, `d0_queries dcon` | WS-B's Mac (Pyserini needs JDK 21, which `setup.sh` does not install on Delta): Akshay sends `views/d0_queries.parquet` and `views/dcon.parquet` | CPU, minutes |
 | `d_errfb` (Wed 9, after HO-11) | all three, `d_errfb` | as the generated views | as above |
