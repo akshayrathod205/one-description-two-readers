@@ -1,8 +1,9 @@
 # Status — WS-B (Retrieval and pools)
-Last updated: 2026-12-11 by Ganesh (Claude Code session; branch `ws-b/fp4-d0-queries` from main at `cf84ce0`)
+Last updated: 2026-12-11 by Ganesh (Claude Code session; branch `ws-b/fp4-d0-queries-dense`)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
+- **BM25 on the full-catalog `d0_queries`, merged 2026-12-11 (branch `ws-b/fp4-d0-queries`):** index, E-B2 (Recall@10 Δ +0.076 against `d0`), dev and test pools in `results/pilot/data/pools/retrieved/bm25/d0_queries/`. Input view `sha256:6b784a13…a718a1db`, checked (84 tools on `d0` text).
 - **Qwen3 and Tool-Embed on `dcon`, merged 2026-12-11 (branch `ws-b/fp4-dcon-dense`):** all three `dcon` pool sets (dev and test) in `results/pilot/data/pools/retrieved/{bm25,qwen3-emb,tool-embed}/dcon/`. E-B2, Recall@10 against `d0`: BM25 −0.010, Qwen3 −0.017, Tool-Embed −0.003.
 - **BM25 on the full-catalog `dcon`, merged 2026-12-10 (`aacfd96`, branch `ws-b/fp4-dcon`):** index, E-B2 (Recall@10 Δ −0.010 against `d0`), and dev and test pools in `results/pilot/data/pools/retrieved/bm25/dcon/`. Input view `sha256:a4fccb67…0cfa5`, checked against `d0` (IDs, names, order; the 5 DEC-5 overflow tools on `d0` text).
 - **For WS-A, merged 2026-12-10 (`cda5468`, branch `ws-b/dec5-context-overflow-fallback`), at Akshay's request:** the DEC-5 exception (a context-length overflow falls back to `d0`; 5 `webtools_music` tools), in `d0_fallbacks` and `views report`, with a test. WS-A owns the code.
@@ -31,14 +32,13 @@ Last updated: 2026-12-11 by Ganesh (Claude Code session; branch `ws-b/fp4-d0-que
 - **FP3 report section "Retrieval and pools"** and DEC-3 decided: merged 2026-11-29 (PR from `ws-b/fp3-report-section`). The section is folded into the submitted FP3 report.
 
 ## In progress
-- **Branch `ws-b/fp4-d0-queries` (2026-12-11): BM25 on the full-catalog `d0_queries` (part of HO-8).**
-  - Input: `d0_queries.parquet` from Akshay (resent), `sha256:6b784a13…a718a1db`, as he quoted. Checked: 44,453 tools with the same IDs, names and order as `d0`, no empty text, exactly 84 tools on `d0` text (the 5 overflow tools among them).
-  - E-B2: BM25 Recall@10 0.433, **Δ +0.076 [+0.069, +0.083]** against `d0` (1,018 fixed / 284 broken), the largest gain of any view, about twice `dfull`'s (`docs/replication.md` §5).
-  - BM25 retrieved pools on `d0_queries`, dev (300) and test (600); all 40 pool files validate; the others are byte-identical. 19 of the 24 `unified` cells per selector have pools.
-- **Waiting on Delta (Akshay):** the `qwen3-emb` and `tool-embed` archives for `d0_queries` (jobs queued); then `d_errfb` (Samarth's guidelines merged in PR #41, so the generation is next).
+- **Branch `ws-b/fp4-d0-queries-dense` (2026-12-11): Qwen3 and Tool-Embed on `d0_queries`. With it, HO-8 is complete once merged.**
+  - Received: `qwen3-emb-d0_queries-25185842` and `tool-embed-d0_queries-25185844`. Each `source.json` has our `d0_queries` hash (`6b784a13…`) and the committed settings; logs show `on cuda:0, fp32`.
+  - E-B2, Recall@10 against `d0`: BM25 +0.076, Qwen3 −0.006 [−0.011, −0.002], **Tool-Embed +0.025 [+0.021, +0.030]**, the first view that clearly helps Tool-Embed (`docs/replication.md` §5).
+  - Retrieved pools on `d0_queries` for `qwen3-emb` and `tool-embed`, dev (300) and test (600); all 44 pool files validate; the others are byte-identical.
+  - **HO-8:** every index view except `d_errfb` (`d0`, `d0_func`, `d0_tags`, `d0_whenlim`, `dfull`, `dcon`, `d0_queries`) has BM25, Qwen3 and Tool-Embed caches and dev and test retrieved pools: 21 of the 24 `unified` cells per selector. E-B1 Part 2 passed for Qwen3 and Tool-Embed; BM25 Web on `dfull` (+2.3) still needs the team's decision. The `TEAM.md` register (not a WS-B file) still says "open"; the integration owner updates it.
 
 ## Blocked
-- Rest of HO-8: the Qwen3 and Tool-Embed caches for `d0_queries` (Akshay, jobs queued).
 - Indexing `d_errfb` (HO-12): needs **HO-11**. DEC-6 is decided (Qwen3-8B, job 25170453) and the guidelines are merged (WS-A, PR #41); Akshay runs the generation next, then the Qwen3 and Tool-Embed jobs on it.
 - E-B3: the FP4 blocks and the Qwen3-4B pin are on main (WS-C, `16a38bd`); needs the pools above, then the HO-14 freeze (team).
 - E-B2/E-B3 results tables beyond retrieval: HO-13 (WS-D; `src/odtr/analysis/stats.py` is still stubs on 2026-12-06). Retrieval CIs come from `retrieval.py`.
