@@ -30,15 +30,33 @@ def failure_cases(
                 "request": texts[rec.query_id],
                 "chosen": chosen.text if chosen else "(no valid tool chosen)",
                 "correct": gold.text,
+                "category": rec.category,
             }
         )
     return cases
 
 
+def balanced_cases(cases: list[dict[str, str]], n: int) -> list[dict[str, str]]:
+    """At most `n` cases, taken in turn from each category (categories in name order, cases in
+    their given order), so no category fills the prompt because of how query IDs sort. A
+    category that runs out leaves its turns to the others."""
+    by_cat: dict[str, list[dict[str, str]]] = {}
+    for c in cases:
+        by_cat.setdefault(c["category"], []).append(c)
+    queues = [by_cat[k] for k in sorted(by_cat)]
+    shown: list[dict[str, str]] = []
+    i = 0
+    while len(shown) < n and any(i < len(q) for q in queues):
+        shown += [q[i] for q in queues if i < len(q)][: n - len(shown)]
+        i += 1
+    return shown
+
+
 def guidelines_prompt(template: str, cases: list[dict[str, str]], max_cases: int = 50) -> str:
-    """The one step that reads queries (Rule 3): dev failures only, capped at `max_cases`."""
+    """The one step that reads queries (Rule 3): dev failures only, at most `max_cases`, balanced
+    across categories (`balanced_cases`)."""
     blocks = [
         f"Case {i}\nRequest: {c['request']}\nPicked: {c['chosen']}\nCorrect: {c['correct']}"
-        for i, c in enumerate(cases[:max_cases], 1)
+        for i, c in enumerate(balanced_cases(cases, max_cases), 1)
     ]
     return render(template, failures="\n\n".join(blocks))

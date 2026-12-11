@@ -16,7 +16,7 @@ Data built from the test fixtures (`data build --source`) gets placeholder gener
 the fixture pipeline has all nine files. Real data never does.
 """
 
-from odtr.views.errfb import failure_cases, guidelines_prompt
+from odtr.views.errfb import balanced_cases, failure_cases, guidelines_prompt
 from odtr.views.files import (
     export_view,
     generation_report,
@@ -78,6 +78,7 @@ __all__ = [
     "OpenAIGenerator",
     "PromptTooLongError",
     "assemble",
+    "balanced_cases",
     "build_generator",
     "build_static_views",
     "build_views",

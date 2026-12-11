@@ -440,6 +440,24 @@ The hashes are from `odtr views report` on Delta and match the files in the job 
 - **`dcon`: good; the not-use problem is fixed.** The core description is faithful in 27 of 30. 3 contain a factual error: #14 invents inputs and outputs for a tool with no documented parameters, #26 calls a required input optional, and #27 states a wrong limit (FP3 pilot: 5 of 30). 4 more are weak: one imprecise limit (#2), one generic warning (#13), and two filler sentences (#17, #24). Invented not-use clauses fell from 9 of 30 to 0 of 30 (1 of 200 in the whole pilot), so `dcon` now measures concision rather than concision plus invented negative guidance.
 - **Decision (WS-A, 2026-12-09): both generation prompts are frozen as they are** (`prompts/gen_example_queries.txt`, `prompts/gen_dcon.txt`). The filler sentence (3 of 200) is not worth a prompt change, which would need a fresh log and a new pilot; it is reported as a known artifact. Full-catalog generation (§10, step 2) can start.
 
+### FP4 full-catalog generation (HO-7, 2026-12-10)
+Generated on Delta by WS-C with the frozen prompts and the FP4 policy (DEC-5: `max_tokens` 1024, `--fallback-d0`). **Pending:** the `odtr views report` output for each view (view and log SHA-256, failures by error, completion tokens). HO-7 is recorded in `docs/status/WS-A.md` once both reports are checked.
+
+- **`d0_queries`: 84 tools fell back to `d0`** (0.19% of 44,453), as reported by WS-C on 2026-12-11:
+  - 73 cut at 1024 tokens (the 200-tool pilot had none; its longest output was 472 tokens);
+  - 6 outputs that did not parse;
+  - 5 context-length overflows: the `webtools_music` tools whose documentation alone exceeds Qwen3's context (DEC-5 exception, 2026-12-10).
+  - To check in the report: whether the 73 cut outputs are degenerate loops (like the FP3 pilot's `toolbench_tool_11284`) or long valid lists.
+- **`dcon`:** WS-B checked the file it received (`sha256:a4fccb67…0cfa5`): 44,453 tools in `d0`'s order, no empty text, and exactly the 5 overflow tools on `d0` text. The report's `view_sha256` should match.
+
+### `d_errfb` guidelines: inputs (HO-10 received 2026-12-11)
+- **DEC-6 records:** Delta job 25170453 (2026-12-10), rerun after the card cap (DEC-9 step 5), clean commit `cda5468`: Qwen3-8B @ `b968826`, vLLM 0.33.0, bf16, dev split, `oracle/d0`. 300 records, 0 errors, 120 correct (0.400), 6 parse failures. `records.jsonl` SHA-256 `0b6bc05c22556b544f03d3e029dbe3e0575228b70d4ad4d41fbfc561645a0df2`. It replaces job 25135926 (before the cap; 20 of its 300 pools held a card the cap cuts).
+- **Checked locally:** all 300 are dev queries (the IDs equal `dev.jsonl`), all `d0` on the oracle pool, one commit, one selector revision. 180 failures: code 56, customized 65, web 59.
+- **The cases the model sees (changed 2026-12-11):** at most 50, taken from each category in turn (`balanced_cases`): 17 code, 17 customized, 16 web. Before, the first 50 by query ID were 39 code, 11 web and 0 customized, so the guidelines would have learned almost nothing from customized tools and little from web tools (84% of the catalog). Tool texts are cut at 6,000 characters like the selector's cards (DEC-9 step 5).
+- **Prompt length:** 84,953 characters, 22,167 tokens with a Qwen2.5 tokenizer (the same vocabulary as Qwen3), plus up to 1,024 output tokens: inside the 32,768-token context.
+- **The guidelines themselves** are written by the pinned generator on Delta, in the first `d_errfb` job (§10, step 3). They are pasted here when that job's archive comes back.
+
+
 ## 10. Running generation (runbook)
 
 Generation writes `d0_queries` and `dcon` for the tools in a list, with the pinned generator (DEC-5). One call per tool per view.
@@ -543,8 +561,9 @@ uv run odtr views errfb-guidelines --records <runs/<DEC-6 run_id>/records.jsonl>
 uv run odtr views generate --view d_errfb --concurrency 16 --fallback-d0
 ```
 
-- `errfb-guidelines` reads dev records only (it refuses any test or api_subset query, Rule 3), sorts them by query, shows the model at most `--max-cases` (default 50) failures, and refuses guidelines that quote any query. It writes `views/logs/d_errfb_guidelines.json` (prompt, output, records hash) and never overwrites it. **Commit that file's guidelines to §9**: they are part of the method.
-- If the guidelines prompt is too long for the context window (50 cases with long documents), rerun with a smaller `--max-cases`.
+- `errfb-guidelines` reads dev records only (it refuses any test or api_subset query, Rule 3), sorts them by query, shows the model at most `--max-cases` (default 50) failures taken from each category in turn, with tool texts cut at `selection.card_max_chars` like the selector's cards, and refuses guidelines that quote any query. It writes `views/logs/d_errfb_guidelines.json` (prompt, output, records hash) and never overwrites it. **Commit that file's guidelines to §9**: they are part of the method.
+- If the guidelines prompt is too long for the context window, rerun with a smaller `--max-cases`. With the DEC-6 records of job 25170453 it is 22,167 tokens (§9), so 50 fits.
+- On Delta, `GUIDELINES_RECORDS=<records.jsonl> bash scripts/delta/submit.sh gen d_errfb` runs both steps: the first job writes the guidelines, then generates; its archive carries `views/logs/d_errfb_guidelines.json`. Review the guidelines from that archive while the rest of the chain runs; if they are unusable, cancel the chain. At temperature 0 the same inputs give the same guidelines, so new ones need a changed guidelines prompt or cases, then a fresh guidelines file and `d_errfb` log.
 
 **Before the freeze:** `uv run odtr views check --strict` must pass: all nine views present, each covering every catalog tool (the Rule 8 pilot exception ends).
 

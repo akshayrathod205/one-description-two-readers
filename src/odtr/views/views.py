@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,7 +24,8 @@ from odtr.contracts import (
     write_parquet,
 )
 from odtr.data import BUILD_INFO
-from odtr.views.errfb import failure_cases, guidelines_prompt
+from odtr.selection import cap_card_text
+from odtr.views.errfb import balanced_cases, failure_cases, guidelines_prompt
 from odtr.views.files import (
     export_view,
     generation_report,
@@ -322,7 +324,11 @@ def errfb_guidelines_cmd(
         for name in ("test", "api_subset")
         for r in read_jsonl(splits / f"{name}.jsonl", SplitRow)
     }
-    d0 = {r.tool_id: r for r in read_parquet(data_path("views") / "d0.parquet", ViewRow)}
+    # The tools' text as the selector saw it: cut like its cards (DEC-9 step 5), which also keeps
+    # the prompt inside the context window.
+    max_chars = load_base()["selection"].get("card_max_chars")
+    d0_rows = read_parquet(data_path("views") / "d0.parquet", ViewRow)
+    d0 = {r.tool_id: r for r in cap_card_text(d0_rows, max_chars)}
     recs = sorted(read_jsonl(records, RunRecord), key=lambda r: (r.query_id, r.trial_id))
     cases = failure_cases(recs, dev, d0, locked)
     if not cases:
@@ -347,6 +353,10 @@ def errfb_guidelines_cmd(
         "n_records": len(recs),
         "n_failures": len(cases),
         "cases_shown": min(len(cases), max_cases),
+        "cases_shown_by_category": dict(
+            sorted(Counter(c["category"] for c in balanced_cases(cases, max_cases)).items())
+        ),
+        "card_max_chars": max_chars,
         "max_tokens": gen_cfg["max_tokens"],
         "prompt": prompt,
         "raw_output": result.text,
@@ -356,7 +366,10 @@ def errfb_guidelines_cmd(
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(entry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    typer.echo(f"{len(cases)} failures of {len(recs)} records; {entry['cases_shown']} shown")
+    typer.echo(
+        f"{len(cases)} failures of {len(recs)} records; {entry['cases_shown']} shown "
+        f"{entry['cases_shown_by_category']}"
+    )
     typer.echo(f"guidelines written to {path}:\n{guidelines}")
 
 
