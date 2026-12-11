@@ -362,6 +362,25 @@ def test_failure_cases_and_guidelines_prompt() -> None:
     assert cases[-1]["request"] in prompt and "{failures}" not in prompt
 
 
+def test_guidelines_cases_are_balanced_across_categories() -> None:
+    """Sorted by query ID, the DEC-6 run's first 50 failures were 39 code, 11 web, 0 customized
+    (2026-12-11). The prompt takes cases from each category in turn instead."""
+    cases = [{"category": "code", "request": f"c{i}"} for i in range(40)]
+    cases += [{"category": "web", "request": f"w{i}"} for i in range(30)]
+    cases += [{"category": "customized", "request": f"u{i}"} for i in range(3)]
+    shown = V.balanced_cases(cases, 10)
+    assert [c["request"] for c in shown[:3]] == ["c0", "u0", "w0"]  # categories in name order
+    assert [c["category"] for c in shown].count("customized") == 3
+    assert len(V.balanced_cases(cases, 50)) == 50
+    assert {c["category"] for c in V.balanced_cases(cases, 50)[-10:]} == {"code", "web"}
+    assert len(V.balanced_cases(cases, 500)) == len(cases)  # never more than there are
+    template = (REPO_ROOT / GEN["prompts"]["d_errfb_guidelines"]).read_text(encoding="utf-8")
+    prompt = V.guidelines_prompt(
+        template, [c | {"chosen": "x", "correct": "y"} for c in cases], max_cases=6
+    )
+    assert "Request: u1" in prompt and "Request: c2" not in prompt
+
+
 def test_failure_cases_refuse_test_queries() -> None:
     records = _records()
     dev = read_jsonl(FIXTURES / "splits" / "dev.jsonl", SplitRow)

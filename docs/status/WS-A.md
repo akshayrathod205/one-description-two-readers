@@ -1,5 +1,5 @@
 # Status — WS-A (Data and description views)
-Last updated: 2026-12-09 by Samarth (Claude Code session; branch `ws-a/view-review` from main at `cd94dd5`)
+Last updated: 2026-12-11 by Samarth (Claude Code session; branch `ws-a/dconn` from main at `aacfd96`)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -21,6 +21,12 @@ Last updated: 2026-12-09 by Samarth (Claude Code session; branch `ws-a/view-revi
   - New: `odtr views export --allow-failed`, which exports a view without tools whose logged call failed and lists them. Never-called tools still refuse. Tested (`test_export_allow_failed_needs_a_logged_failure`).
 
 ## In progress
+- **`d_errfb` guidelines step, ready for Delta** (branch `ws-a/dconn`, 2026-12-11). Files: `src/odtr/views/{errfb,views,__init__}.py`, `tests/test_views.py`, `docs/data_audit.md` §9 and §10, DEC-6 in `docs/decisions.md`, this file.
+  - **HO-10 received and checked:** DEC-6 run, Delta job 25170453 (rerun after the card cap), clean commit `cda5468`: 300 dev records, `d0` on the oracle pool, 0 errors, 120 correct, 6 parse failures, 180 failures; `records.jsonl` SHA-256 `0b6bc05c…a0df2`. **DEC-6 decided: Qwen3-8B.**
+  - **Change:** `errfb-guidelines` now shows the model failures from each category in turn (`balanced_cases`): 17 code, 17 customized, 16 web, where the first 50 by query ID were 39 / 0 / 11. Tool texts are cut at `selection.card_max_chars` (6,000), as in the selector's cards. The guidelines file also records `cases_shown_by_category` and `card_max_chars`. New test `test_guidelines_cases_are_balanced_across_categories`.
+  - Dry run on the real records with `--mock`: 180 failures, 50 shown; prompt 22,167 tokens (Qwen2.5 tokenizer), inside the 32k context with 1,024 output tokens.
+  - **Next, once merged:** Akshay runs `GUIDELINES_RECORDS=<records.jsonl> bash scripts/delta/submit.sh gen d_errfb` (the first job writes the guidelines). Samarth reviews the guidelines from the first job's archive while the chain runs, pastes them into audit §9, then reviews 30 `d_errfb` samples → HO-11.
+- **HO-7, full-catalog `d0_queries` and `dcon`:** generated on Delta (2026-12-10). `d0_queries` has 84 `d0` fallbacks (73 cut at 1024 tokens, 6 unparsed, 5 context overflows), as WS-C reported; `dcon` checked by WS-B (`sha256:a4fccb67…0cfa5`, only the 5 overflow tools on `d0`). **Waiting on the two `odtr views report` outputs** to record HO-7 (hashes, failures by error).
 - **E-A1 Part 1, the FP4 generation pilot: reviewed, prompts frozen** (branch `ws-a/view-review`, 2026-12-09). Files: `docs/data_audit.md` §9 ("FP4 generation pilot"), DEC-5 and DEC-6 in `docs/decisions.md`, this file.
   - Delta jobs 25071778 (`d0_queries`) and 25071785 (`dcon`), 2026-12-08, on `results/fp4/gen_pilot_tools.json`: 200/200 each, 0 failed, 0 `d0` fallbacks, nothing cut at `max_tokens` 1024 (longest 472 tokens). The archives' hashes match `odtr views report`.
   - `d0_queries`: 28/30 samples good; tool name in a query in 2/200 (FP3 pilot: 13/679).
@@ -30,8 +36,8 @@ Last updated: 2026-12-09 by Samarth (Claude Code session; branch `ws-a/view-revi
 - **FP3 pilot review** (audit §9, first part): replaced by the FP4 pilot review above for what goes into FP4; the FP3 report quotes the FP3 numbers (`d0_queries` 27/30, `dcon` 24/30 with the 97% not-use clause).
 
 ## Blocked
-- Full-catalog `d0_queries` and `dcon` (HO-7): prompts frozen; waiting on Akshay to run the job chain (§10, step 2, about 7 GPU-hours). Then `odtr views report` for both views and record HO-7 here.
-- `d_errfb` for the catalog (HO-11): code ready; waiting on HO-10, the DEC-6 records (WS-C). DEC-6 is proposed (Qwen3-8B), waiting for WS-C's confirmation.
+- HO-7 delivery: waiting on WS-C for the `odtr views report` output of the full-catalog `d0_queries` and `dcon`.
+- `d_errfb` for the catalog (HO-11): waiting on this branch being merged, then Akshay's `gen d_errfb` chain on Delta (about 3.5 GPU-hours).
 - E-A2 needs HO-14 (the freeze). HO-6 for test is delivered (WS-B, 2026-12-06).
 
 ## Done (internal, not handoffs)
@@ -53,10 +59,11 @@ Last updated: 2026-12-09 by Samarth (Claude Code session; branch `ws-a/view-revi
 
 ## Notes for next session
 - **When the full-catalog archives come back (HO-7):** check each report: `logged` and `in_view` = 44,453, `failed_by_error` empty (an endpoint error is rerun with `--retry-failed`, never a fallback), one `max_tokens` (1024) and one generator. Then record `view_sha256`, `log_sha256` and `fell_back_to_d0` under Delivered, and the fallback counts in audit §9 and the paper.
-- **When HO-10 arrives:** `odtr views errfb-guidelines --records <DEC-6 records.jsonl>`, commit the guidelines to §9, then `generate --view d_errfb --fallback-d0` (§10, step 3); review 30 samples, then HO-11.
+- **When the first `d_errfb` archive arrives:** read `d_errfb_guidelines.json` (check `records_sha256` = `0b6bc05c…`, `cases_shown_by_category` 17/17/16, `generator_revision` `b968826…`), paste the guidelines into audit §9. When the chain finishes: `odtr views report --view d_errfb`, 30 samples, then HO-11.
+- **When the HO-7 reports arrive:** look at a few of the 73 cut `d0_queries` outputs (degenerate loop or long valid list?) and say which in audit §9.
 - Wed 9 freeze sign-off: `odtr views check --strict` must pass on the machine that runs the test block.
 - Thu 10–Fri 11: fill the ⟨…⟩ in the paper draft from `make analyze` (HO-13). Mention the `dcon` filler sentence (3/200 in the pilot) and the DEC-6 caveat (`d_errfb` tuned to the 8B's errors).
 - The pilot archives are in `Downloads/delta-out/delta-out/` (outside the repo); the view and log files stay out of git.
 - Local `data/splits/` may predate `pilot` in the contract. If `pilot.jsonl` is missing, delete `splits/` and run `make data`.
 - On Windows checkouts, fixture tests fail because of line endings (`core.autocrlf`). With LF fixtures, all tests pass. The `.gitattributes` fix is with WS-0.
-- Decisions still open for the team: DEC-5 (FP4 policy), DEC-6, DEC-7, DEC-8; keep or drop `craft_Vqa_query_52`; truncating long documents (with WS-C).
+- Decisions still open for the team: DEC-5 (FP4 policy), DEC-7, DEC-8; keep or drop `craft_Vqa_query_52`; truncating long documents (with WS-C).

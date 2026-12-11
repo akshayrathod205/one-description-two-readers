@@ -74,18 +74,19 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Date: 2026-11-27 (was: local Qwen3-8B on Ollama, proposed 2026-11-17); pilot run and the failure decision added 2026-11-30; FP4 full-catalog policy proposed 2026-12-06
 
 ## DEC-6: Selector whose dev failures feed the error-feedback rewrite
-- Status: proposed (WS-A, 2026-12-09; WS-C confirms)
+- Status: decided (WS-A with WS-C; proposed 2026-12-09, WS-C ran it and handed over the records 2026-12-11)
 - Owner: WS-A with WS-C
 - Decision:
   - **Qwen3-8B (`qwen3-8b-vllm`)**: the `dec6` block in `configs/matrix.yaml`, `d0` prompt view, dev oracle pool, the tuned selector prompt.
-  - The failures must come from the final E-C1 prompt. If E-C1 ends at r1, the 8B `tune` `oracle/d0` run already is the DEC-6 run (it has the DEC-6 run's ID, `docs/serving.md` §9), and no new job is needed. Its records are parsed with the current DEC-9 rule (return-type step included).
-  - `odtr views errfb-guidelines` takes these records (dev only, Rule 3; at most 50 cases).
+  - **The DEC-6 run (HO-10):** Delta job 25170453 (2026-12-10), rerun after the card cap (DEC-9 step 5) so the failures come from the frozen setup; clean commit `cda5468`. 300 records, 0 errors, 120 correct (0.400), 6 parse failures; `records.jsonl` SHA-256 `0b6bc05c…a0df2`. It replaces job 25135926, which predates the cap.
+  - `odtr views errfb-guidelines` takes these records (dev only, Rule 3): at most 50 of the 180 failures, taken from each category in turn (17 code, 17 customized, 16 web), with tool texts cut like the selector's cards. Details in `docs/data_audit.md` §9.
 - Why:
   - The 8B's failures say more about descriptions and less about model capacity or output format: after the DEC-9 return-type fix it has 6 parse failures on 300 dev queries, against 9 for 1.7B (E-C1 r1).
   - It still fails often enough: oracle accuracy about 0.40 on `d0` leaves about 180 failures, far more than the 50 cases the guidelines step reads.
   - It is the same model as the generator (DEC-5), so one pinned model serves both.
   - Caveat for the paper: `d_errfb` is tuned to the 8B's errors, so in the H2 (model scale) analysis a gain from `d_errfb` that is larger for 8B may partly come from that choice.
-- Date: 2026-12-09
+  - Balanced cases: sorted by query ID, the first 50 failures were 39 code, 11 web and 0 customized; taking categories in turn keeps the guidelines from ignoring customized and web tools.
+- Date: 2026-12-09; decided, with the run and the balanced cases, 2026-12-11
 
 ## DEC-7: Definition of dfull
 - Status: proposed (WS-A's decision; waiting for the team's thumbs-up)
