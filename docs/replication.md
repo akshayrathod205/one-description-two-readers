@@ -217,7 +217,15 @@ nDCG@10 deltas: BM25 −0.009 [−0.014, −0.005], Qwen3 −0.016 [−0.020, �
 - Tool-REX's task averages (`--gold toolret`), nDCG@10 / Recall@10, `d0` → `dcon`: BM25 22.6 / 28.8 → 17.9 / 23.2; Qwen3 29.1 / 37.8 → 27.4 / 35.1; Tool-Embed 30.1 / 38.6 → 29.6 / 38.3.
 - The embedding logs show the tokenizer length warning for the 5 fallback tools (`d0` text up to about 46,000 tokens), which are truncated at 8,192 as configured.
 
-All three retrievers on `d0_queries` and `d_errfb` follow when their views and caches arrive.
+- **`d0_queries`** (received 2026-12-11, `sha256:6b784a13014d2fa656ae69d97156a628dfd5543fa37e9f4ed5c1c406a718a1db`): 44,453 tools, the same IDs, names and order as `d0`. 84 tools carry their `d0` text (DEC-5: 73 cut at 1,024 tokens, 6 unparsed, 5 longer than the generator's context).
+
+| Retriever | `d0` Recall@10 | `d0_queries` Recall@10 [95% CI] | Δ vs `d0` [95% CI] | fixed / broken |
+|---|---|---|---|---|
+| BM25 | 0.357 | 0.433 [0.423, 0.443] | +0.076 [+0.069, +0.083] | 1,018 / 284 |
+
+nDCG@10: Δ +0.063 [+0.057, +0.068]. Example queries help BM25 the most of any view so far, about twice the full Tool-REX expansion (`dfull` +0.039): they add the words users type. 1,018 queries gain a gold tool in the top 10 and 284 lose one. Tool-REX's task averages (`--gold toolret`), nDCG@10 / Recall@10: 22.6 / 28.8 → 26.4 / 33.8.
+
+Qwen3 and Tool-Embed on `d0_queries`, and all three retrievers on `d_errfb`, follow when their caches and views arrive.
 
 ## 6. FP3 pilot retrieval settings
 
@@ -370,7 +378,8 @@ From `qwen3-emb` `d0` (DEC-3). Table from `odtr pools report`. "Gold injected" m
 - Test retrieved pools: BM25 and Qwen3 on the five static index views, 600 queries each, built from the same caches as dev. All 22 pool files validate (`odtr pools validate`).
 - Tool-Embed retrieved pools (2026-12-09, HO-8 in part): the five static index views, dev (300) and test (600). With them, all 32 pool files validate.
 - BM25 retrieved pools on `dcon` (2026-12-10, HO-8 in part), dev (300) and test (600): 34 pool files validate. The earlier files are byte-identical.
-- Qwen3 and Tool-Embed retrieved pools on `dcon` (2026-12-11), dev and test: all three `dcon` pool sets are done; 38 pool files validate. Committed under `results/pilot/data/pools/`, where `make pilot-inputs` and the Delta jobs read them.
+- Qwen3 and Tool-Embed retrieved pools on `dcon` (2026-12-11), dev and test: all three `dcon` pool sets are done; 38 pool files validate.
+- BM25 retrieved pools on `d0_queries` (2026-12-11), dev and test: 40 pool files validate. Committed under `results/pilot/data/pools/`, where `make pilot-inputs` and the Delta jobs read them.
 
 | Split | Group | Pools | Gold injected | Rate |
 |---|---|---|---|---|
