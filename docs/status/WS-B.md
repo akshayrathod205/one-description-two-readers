@@ -1,8 +1,9 @@
 # Status — WS-B (Retrieval and pools)
-Last updated: 2026-12-10 by Ganesh (Claude Code session; branch `ws-b/fp4-dcon` from main at `cda5468`)
+Last updated: 2026-12-11 by Ganesh (Claude Code session; branch `ws-b/fp4-dcon-dense` from main at `aacfd96`)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
+- **BM25 on the full-catalog `dcon`, merged 2026-12-10 (`aacfd96`, branch `ws-b/fp4-dcon`):** index, E-B2 (Recall@10 Δ −0.010 against `d0`), and dev and test pools in `results/pilot/data/pools/retrieved/bm25/dcon/`. Input view `sha256:a4fccb67…0cfa5`, checked against `d0` (IDs, names, order; the 5 DEC-5 overflow tools on `d0` text).
 - **For WS-A, merged 2026-12-10 (`cda5468`, branch `ws-b/dec5-context-overflow-fallback`), at Akshay's request:** the DEC-5 exception (a context-length overflow falls back to `d0`; 5 `webtools_music` tools), in `d0_fallbacks` and `views report`, with a test. WS-A owns the code.
 - **E-B1 Part 2 for Tool-Embed passed, merged 2026-12-09 (`87e60e7`, branch `ws-b/fp4-tool-embed-gate`):** `tool-embed-inst` `dfull` within 0.6 points of Tool-REX in every cell (Avg. 48.22 / 59.38 against 48.10 / 59.16). E-B1 now passes for every retriever the paper reports, in Tool-REX's setting, except BM25 Web on `dfull` (+2.3, team decision pending). The §3 question about Tool-REX's generic HF-name path is settled.
 - **Merged to main 2026-12-09 (`cd94dd5`, branch `ws-b/fp4-results`):**
@@ -29,14 +30,14 @@ Last updated: 2026-12-10 by Ganesh (Claude Code session; branch `ws-b/fp4-dcon` 
 - **FP3 report section "Retrieval and pools"** and DEC-3 decided: merged 2026-11-29 (PR from `ws-b/fp3-report-section`). The section is folded into the submitted FP3 report.
 
 ## In progress
-- **Branch `ws-b/fp4-dcon` (2026-12-10): BM25 on the full-catalog `dcon` (part of HO-8).**
-  - Input: `dcon.parquet` from Akshay, 2026-12-10, `sha256:a4fccb67…0cfa5`. Checked: 44,453 tools with the same IDs, names and order as `d0`, no empty text, and exactly the 5 DEC-5 overflow tools on `d0` text. WS-A records HO-7; its `view_sha256` should match.
-  - BM25 index and cache built on the Mac. E-B2: Recall@10 0.347, Δ −0.010 [−0.016, −0.004] against `d0` (411 fixed / 439 broken). The concise view costs BM25 a little, the opposite of `dfull` (`docs/replication.md` §5, "E-B2 on the generated views").
-  - BM25 retrieved pools on `dcon`, dev (300) and test (600), in `results/pilot/data/pools/retrieved/bm25/dcon/`; all 34 pool files validate; the others are byte-identical.
-- **Waiting on Delta (Akshay):** the `qwen3-emb` and `tool-embed` archives for `dcon` (jobs running), then the same for `d0_queries` and `d_errfb`.
+- **Branch `ws-b/fp4-dcon-dense` (2026-12-11): Qwen3 and Tool-Embed on `dcon`; all three `dcon` pool sets done (part of HO-8).**
+  - Received: `qwen3-emb-dcon-25172922` and `tool-embed-dcon-25172925` (arrived as `.tar`). Each `source.json` has our `dcon` hash (`a4fccb67…`) and the committed settings; logs show `on cuda:0, fp32`.
+  - E-B2, Recall@10 against `d0`: BM25 −0.010, **Qwen3 −0.017 [−0.021, −0.012]**, Tool-Embed −0.003 [−0.008, +0.001]. The concise view costs Qwen3 most, though Qwen3 ignored the Tool-REX fields (`docs/replication.md` §5).
+  - Retrieved pools on `dcon` for `qwen3-emb` and `tool-embed`, dev (300) and test (600); all 38 pool files validate; the others are byte-identical. 18 of the 24 `unified` cells per selector now have pools; the other 6 are `d0_queries` and `d_errfb`.
+- **`d0_queries`:** the full-catalog view did not arrive (the file sent was the 12-08 pilot report). Asked Akshay to resend (sha256 `6b784a13…a718a1db`; 84 tools on `d0` text: 73 cut, 6 unparsed, 5 overflow). On arrival: check hash and fallbacks, BM25, E-B2, pools; then Qwen3 and Tool-Embed archives (Akshay's jobs queued).
 
 ## Blocked
-- Rest of HO-8: `dcon` needs the Qwen3 and Tool-Embed caches (Akshay, jobs running); `d0_queries` needs its full-catalog view (Akshay's generation), then the same three retrievers.
+- Rest of HO-8: `d0_queries` only. Needs the full-catalog view file (Akshay, resend asked 2026-12-11), then the Qwen3 and Tool-Embed caches (his jobs queued).
 - Indexing `d_errfb` (HO-12): needs **HO-11** (WS-A), which waits on the DEC-6 records (HO-10). DEC-6 is proposed as Qwen3-8B by WS-A, waiting for WS-C's confirmation; if E-C1 ends at r1, the 8B `tune` `oracle/d0` records are the DEC-6 run.
 - E-B3: the FP4 blocks and the Qwen3-4B pin are on main (WS-C, `16a38bd`); needs the pools above, then the HO-14 freeze (team).
 - E-B2/E-B3 results tables beyond retrieval: HO-13 (WS-D; `src/odtr/analysis/stats.py` is still stubs on 2026-12-06). Retrieval CIs come from `retrieval.py`.
