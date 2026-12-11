@@ -194,6 +194,21 @@ Tool-Embed added 2026-12-09 (Delta jobs 25071750–25071754; the BM25 and Qwen3 
 
 nDCG@10 deltas: BM25 +0.023 (`d0_func`), +0.023 (`d0_tags`), +0.003 (`d0_whenlim`), +0.030 (`dfull`), all CIs above or at 0; Qwen3 within ±0.003, with `d0_tags` (−0.002) and `dfull` (−0.003) just below 0. So for the static views the H1 retrieval side holds for BM25 (every Tool-REX field helps, the full expansion most), while the general dense retriever is indifferent to them: the views reshuffle about 2–4% of its hits in both directions. Tool-Embed, trained on expanded documents, gains only a little from them (`dfull` +0.007 Recall@10, CI above 0; 125 fixed against 57 broken). In the study setting (no per-query instruction) it is level with Qwen3 overall (Recall@10 0.506 against 0.507 on `d0`).
 
+### E-B2 on the generated views (from 2026-12-10)
+
+Same method as above (`--gold gq`, all 7,960 queries, 10,000 paired bootstrap resamples, delta against `d0`). Each view is the full-catalog file from WS-A's generation on Delta (DEC-5: Qwen3-8B, `max_tokens` 1024, `d0` fallback). The view hash is recorded in each `indexes/{retriever}/{view}/source.json`.
+
+- **`dcon`** (received 2026-12-10, `sha256:a4fccb67bbf0ef8873a84e5446243dd2bcc61cb6c2bfc61bfba4ef282690cfa5`): 44,453 tools, the same IDs, names and order as `d0`. 5 tools (`webtools_music_tool_7/8/12/22/31`) carry their `d0` text: their documentation is longer than the generator's context (DEC-5 exception, 2026-12-10).
+
+| BM25 | Recall@10 [95% CI] | Δ vs `d0` [95% CI] | fixed / broken |
+|---|---|---|---|
+| `d0` | 0.357 [0.347, 0.367] | baseline | |
+| `dcon` | 0.347 [0.338, 0.356] | −0.010 [−0.016, −0.004] | 411 / 439 |
+
+nDCG@10: `dcon` 0.269, Δ −0.009 [−0.014, −0.005]. The concise description costs BM25 a little, the opposite of the Tool-REX fields (`dfull` +0.039): BM25 matches words, and `dcon` drops most of them (median 464 characters). The change is large in both directions: 850 queries (11%) gain or lose a gold tool in the top 10. In Tool-REX's task averages (`--gold toolret`), nDCG@10 / Recall@10 is 17.9 / 23.2 against `d0`'s 22.6 / 28.8.
+
+Qwen3 and Tool-Embed on `dcon`, and all three retrievers on `d0_queries` and `d_errfb`, follow when their caches and views arrive.
+
 ## 6. FP3 pilot retrieval settings
 
 Not reported as a replication. These settings are recorded so they can be checked against the pools rebuilt after the gate.
@@ -343,7 +358,8 @@ From `qwen3-emb` `d0` (DEC-3). Table from `odtr pools report`. "Gold injected" m
 - **dev** (FP3): frozen 2026-11-29T02:34:46Z, manifest `sha256:3775393ad4bb28f4f0540eaff42f8338d76a9bcac5991a926681450b8ebc243e`.
 - **test** (FP4, HO-6): added 2026-12-06T01:40:44Z with `odtr pools build-oracle --split test`. The new manifest is **`sha256:66074147706914dd0799a60f0887f8007ad4d9341c769a25647d4d22b04d5cc2`**; it lists `dev.jsonl` with the same hash as before (`e6af2401…`, the file is unchanged) and records the dev freeze under `extends` (`pools.extend_manifest`). The runner reads both splits from this one directory and checks this manifest. DEC-4 kept the Qwen3 query instruction, so no Qwen3 cache was rebuilt first.
 - Test retrieved pools: BM25 and Qwen3 on the five static index views, 600 queries each, built from the same caches as dev. All 22 pool files validate (`odtr pools validate`).
-- Tool-Embed retrieved pools (2026-12-09, HO-8 in part): the five static index views, dev (300) and test (600). With them, all 32 pool files validate. Committed under `results/pilot/data/pools/`, where `make pilot-inputs` and the Delta jobs read them.
+- Tool-Embed retrieved pools (2026-12-09, HO-8 in part): the five static index views, dev (300) and test (600). With them, all 32 pool files validate.
+- BM25 retrieved pools on `dcon` (2026-12-10, HO-8 in part), dev (300) and test (600): 34 pool files validate. The earlier files are byte-identical. Committed under `results/pilot/data/pools/`, where `make pilot-inputs` and the Delta jobs read them.
 
 | Split | Group | Pools | Gold injected | Rate |
 |---|---|---|---|---|
