@@ -1,5 +1,5 @@
 # Status — WS-A (Data and description views)
-Last updated: 2026-12-11 by Samarth (Claude Code session; branch `ws-a/dconn` from main at `aacfd96`)
+Last updated: 2026-12-11 by Samarth (Claude Code session; branch `agentic` from main at `b158b58`)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -21,6 +21,12 @@ Last updated: 2026-12-11 by Samarth (Claude Code session; branch `ws-a/dconn` fr
   - New: `odtr views export --allow-failed`, which exports a view without tools whose logged call failed and lists them. Never-called tools still refuse. Tested (`test_export_allow_failed_needs_a_logged_failure`).
 
 ## In progress
+- **Agent loop (DEC-11), LangGraph + Gemini, code done, not yet run on Gemini** (branch `agentic`, 2026-12-11). DEC-11 is WS-0's decision (team); this is Samarth's proposal for it, so the PR needs Akshay's review and a DEC-11 entry. Files: `src/odtr/agent.py` (new), `tests/test_agent.py` (new), `pyproject.toml` + `uv.lock` (`agent` extra: langgraph, langchain-core, langchain-google-genai, bm25s 0.2.5; label `infra`), this file.
+  - Two nodes, `agent` (Gemini, with tools bound) and `tools` (ToolNode). The tools are `search_tools` (bm25s with the Tool-REX settings over the **index view**, top k cards in the **prompt view**, at most 3 searches), `select_tool` (DEC-9 parser over the tools shown so far; an unknown name is an error the model reads and can correct) and `no_suitable_tool`. `after_tools` ends the run once a final tool succeeds.
+  - Model: `gemini-3.5-flash-lite` from `configs/models.yaml` (DEC-2 entry, `reasoning_effort: minimal`), via `langchain-google-genai`; `--model mock` runs the loop with no API.
+  - `odtr agent run --limit N` (categories taken in turn, so a larger limit extends a smaller one), `--query-id`, `--rpm`; resumable; Rule 4 refuses `test`. One record per request in `runs/agent/<run_id>/records.jsonl` (outcome, searches, `gold_seen`, tokens, trajectory), `summary.json`. `odtr agent summary`, `show`, `graph`.
+  - Checked: 11 new tests pass; `ruff` clean; mock run on 6 real dev requests (full catalog index, 9 s). Full `pytest`: 20 failures, all from fixture pool hashes under `core.autocrlf` (the same cause as the known `test_fixture_manifests_verify` failure; files match the manifest once normalized to LF).
+  - Next: `GEMINI_API_KEY` in `.env`, then a 5-request try run on Gemini.
 - **`d_errfb` guidelines step, ready for Delta** (branch `ws-a/dconn`, 2026-12-11). Files: `src/odtr/views/{errfb,views,__init__}.py`, `tests/test_views.py`, `docs/data_audit.md` §9 and §10, DEC-6 in `docs/decisions.md`, this file.
   - **HO-10 received and checked:** DEC-6 run, Delta job 25170453 (rerun after the card cap), clean commit `cda5468`: 300 dev records, `d0` on the oracle pool, 0 errors, 120 correct, 6 parse failures, 180 failures; `records.jsonl` SHA-256 `0b6bc05c…a0df2`. **DEC-6 decided: Qwen3-8B.**
   - **Change:** `errfb-guidelines` now shows the model failures from each category in turn (`balanced_cases`): 17 code, 17 customized, 16 web, where the first 50 by query ID were 39 / 0 / 11. Tool texts are cut at `selection.card_max_chars` (6,000), as in the selector's cards. The guidelines file also records `cases_shown_by_category` and `card_max_chars`. New test `test_guidelines_cases_are_balanced_across_categories`.
