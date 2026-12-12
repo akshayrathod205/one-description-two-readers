@@ -24,6 +24,12 @@ retrieval = [
     "pyserini>=2.4.0",
     "sentence-transformers>=6.3.0",
 ]
+agent = [
+    "bm25s==0.2.5",
+    "langchain-core>=1.7",
+    "langchain-google-genai>=4.4",
+    "langgraph>=1.2",
+]
 
 [dependency-groups]
 dev = [
