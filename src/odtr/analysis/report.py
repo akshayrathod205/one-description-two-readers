@@ -1,15 +1,14 @@
-"""Tables, the run registry, and the FP3 pilot outputs (S-7; PLAN.md Phases 8 and 9).
+"""Tables, the run registry, and the files `make analyze` writes (S-7; PLAN.md Phases 8-9).
 Owner: WS-D.
 
 `make analyze RUNS=<dir> OUT=<dir>` (the `analyze` command) writes, from the logs alone:
 - `run_registry.csv` (every run) and `scores.csv` (complete runs only);
-- the FP3 pilot outputs (PLAN.md Phase 9, `write_pilot_outputs`): `pilot_scores.csv`, one
-  markdown table per block, and the 20-record metric-check sheet a person fills in.
-The FP4 time and cost estimate (`estimate_hours`, `estimate_cost_usd`) takes the pilot's
-numbers and today's prices as arguments.
-
-Later (after FP3): the H1-H3 tables, fixed/broken, decomposition, and trend tables, built on
-`odtr.analysis.stats`.
+- per-run tables (`write_pilot_outputs`): `pilot_scores.csv`, one markdown table per block,
+  and the 20-record metric-check sheet a person fills in (written once, never overwritten);
+- the study tables for H1-H3 (`write_study_tables`, computed in `tables.py`): a `.csv` and a
+  `.md` per table.
+The time and cost estimate (`estimate_hours`, `estimate_cost_usd`) takes measured numbers
+and the day's prices as arguments.
 """
 
 from __future__ import annotations
@@ -30,6 +29,7 @@ from odtr.analysis.scoring import (
     pilot_scores,
     score_run,
 )
+from odtr.analysis.tables import study_tables
 from odtr.config import REPO_ROOT, ConfigError, data_path, load_base
 from odtr.contracts import (
     RegistryRow,
@@ -105,19 +105,21 @@ def analyze(
     runs: Annotated[Path, typer.Option(help="Runs directory.")] = REPO_ROOT / "runs",
     out: Annotated[Path, typer.Option(help="Results directory.")] = REPO_ROOT / "results",
 ) -> None:
-    """Regenerate the registry and the scores table from logs alone."""
+    """Regenerate every table from logs alone: the registry, scores, per-run tables, the
+    metric-check sheet (once), and the study tables."""
+    seed = load_base()["global_seed"]
     registry = build_registry(runs)
     scores: list[ResultRow] = [
         row for m, records in load_complete_runs(runs) for row in score_run(m, records)
     ]
     write_csv(out / "run_registry.csv", registry, RegistryRow)
     write_csv(out / "scores.csv", scores, ResultRow)
-    pilot = write_pilot_outputs(
-        runs, out, seed=load_base()["global_seed"], tool_names=load_tool_names()
-    )
+    pilot = write_pilot_outputs(runs, out, seed=seed, tool_names=load_tool_names())
+    study = write_study_tables(runs, out, seed=seed)
     complete = sum(r.status == "complete" for r in registry)
     typer.echo(f"registry: {len(registry)} runs ({complete} complete); scores: {len(scores)} rows")
-    typer.echo(f"pilot outputs: {', '.join(p.name for p in pilot)}")
+    typer.echo(f"per-run outputs: {', '.join(p.name for p in pilot)}")
+    typer.echo(f"study tables: {', '.join(p.stem for p in study if p.suffix == '.csv')}")
 
 
 # --- Pilot tables -----------------------------------------------------------------------------
@@ -348,4 +350,60 @@ def write_pilot_outputs(
     if not sheet.exists() and n_records >= METRIC_CHECK_SIZE:
         write_metric_check_sheet(sheet, metric_check_sample(runs, seed), tool_names)
         paths.append(sheet)
+    return paths
+
+
+# --- Study tables (FP4) ----------------------------------------------------------------------
+
+
+# Study tables whose values are counts, shown as whole numbers.
+COUNT_TABLES = ("fixed_broken",)
+
+
+def study_table_markdown(rows: Sequence[ResultRow]) -> str:
+    """One study table as markdown: a line per (selector, condition_id), a column per metric
+    (in first-seen order).
+
+    A paired cell reads "value [ci_low, ci_high] p=p_value"; counts are whole numbers. The n
+    column holds the line's n, or "-" when its metrics have different n, which each cell then
+    states as "(n=...)".
+    """
+    metrics = list(dict.fromkeys(r.metric for r in rows))
+    lines: dict[tuple[str, str], list[ResultRow]] = {}
+    for r in rows:
+        lines.setdefault((r.selector or "", r.condition_id or ""), []).append(r)
+    body = []
+    for (selector, condition_id), line_rows in sorted(lines.items()):
+        ns = {r.n for r in line_rows}
+        shared_n = ns.pop() if len(ns) == 1 else None
+        cells = {r.metric: _result_cell(r, show_n=shared_n is None) for r in line_rows}
+        body.append(
+            {"selector": selector or None, "condition_id": condition_id or None, "n": shared_n}
+            | cells
+        )
+    return markdown_table(body, ["selector", "condition_id", "n", *metrics])
+
+
+def _result_cell(row: ResultRow, show_n: bool) -> str:
+    text = str(int(row.value)) if row.table in COUNT_TABLES else f"{row.value:.3f}"
+    if row.ci_low is not None and row.ci_high is not None:
+        text += f" [{row.ci_low:.3f}, {row.ci_high:.3f}]"
+    if row.p_value is not None:
+        text += f" p={row.p_value:.3g}"
+    if show_n:
+        text += f" (n={row.n})"
+    return text
+
+
+def write_study_tables(runs_dir: Path, out_dir: Path, seed: int) -> list[Path]:
+    """The FP4 study tables (`tables.study_tables`, from complete runs only), each written as
+    `<table>.csv` (S-7 columns) and `<table>.md`. A table with no rows is still written, with
+    its header only. Return the paths written."""
+    out_dir = Path(out_dir)
+    paths = []
+    for name, rows in study_tables(load_complete_runs(runs_dir), seed).items():
+        csv_path, md_path = out_dir / f"{name}.csv", out_dir / f"{name}.md"
+        write_csv(csv_path, rows, ResultRow)  # also creates out_dir
+        md_path.write_text(study_table_markdown(rows), encoding="utf-8", newline="\n")
+        paths += [csv_path, md_path]
     return paths

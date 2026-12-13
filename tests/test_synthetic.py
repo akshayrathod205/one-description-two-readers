@@ -37,6 +37,27 @@ def test_synthetic_queries():
     assert all(q.split == "pilot" and q.gold_ids == [q.labeled_tool_id] for q in queries)
 
 
+def test_synthetic_queries_for_the_test_split_and_api_subset():
+    test = synthetic_queries(n_per_category=200, split="test")
+    subset = synthetic_queries(n_per_category=5, split="api_subset")
+    assert len(test) == 600 and all(q.split == "test" for q in test)
+    assert len({q.query_id for q in test}) == 600
+    # As in the real data, the API subset's queries are test queries.
+    assert {q.query_id for q in subset} <= {q.query_id for q in test}
+
+
+def test_injected_gold_goes_to_the_last_queries_in_shuffled_order():
+    oracle = SyntheticCondition(
+        "oracle", prompt_view="d0", n_correct=20, n_parse_failures=1, n_injected=8
+    )
+    records = make_records(oracle, synthetic_queries(10), seed=SEED)
+    injected = [r for r in records if r.gold_injected]
+    retrieved = [r for r in records if not r.gold_injected]
+    assert len(injected) == 8
+    assert scoring.accuracy(injected) == 0  # the injected queries come after the correct ones
+    assert scoring.accuracy(retrieved) == pytest.approx(20 / 22)
+
+
 @pytest.mark.parametrize(
     "condition",
     [
@@ -45,6 +66,9 @@ def test_synthetic_queries():
                            n_hits=5, n_correct=6),  # correct needs a hit
         SyntheticCondition("retrieved", prompt_view="d0", index_view="d0", retriever="bm25",
                            n_correct=1),  # n_hits missing
+        SyntheticCondition("retrieved", prompt_view="d0", index_view="d0", retriever="bm25",
+                           n_hits=5, n_injected=1),  # injection is for oracle pools only
+        SyntheticCondition("oracle", prompt_view="d0", n_injected=31),  # more than 30 queries
     ],
 )  # fmt: skip
 def test_impossible_counts_are_rejected(condition):
@@ -93,3 +117,10 @@ def test_default_grid_loads_as_complete_runs(tmp_path):
     paths = write_synthetic_runs(tmp_path, DEFAULT_CONDITIONS, seed=SEED)
     assert len(paths) == len(DEFAULT_CONDITIONS)
     assert len(scoring.load_complete_runs(tmp_path)) == len(DEFAULT_CONDITIONS)
+
+
+def test_runs_on_the_test_split(tmp_path):
+    write_synthetic_runs(tmp_path, [ORACLE], seed=SEED, n_per_category=6, split="test")
+    [(manifest, records)] = scoring.load_complete_runs(tmp_path)
+    assert manifest.config["run"]["split"] == "test" and manifest.run_id.startswith("test__")
+    assert len(records) == 18 and all(r.split == "test" for r in records)

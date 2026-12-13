@@ -1,5 +1,5 @@
 # Status — WS-D (Scoring, analysis, and decoupled views)
-Last updated: 2026-12-13 by Ackshay (Claude Code session, FP4: statistics)
+Last updated: 2026-12-13 by Ackshay (Claude Code session, FP4: study tables)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -9,19 +9,23 @@ Last updated: 2026-12-13 by Ackshay (Claude Code session, FP4: statistics)
   - To reproduce: `make pilot-inputs` and `make analyze RUNS=results/pilot/runs OUT=results/pilot`, both with `ODTR_DATA_ROOT` set. The sheet is never rewritten.
   - `docs/pilot.md` filled in from these tables (FP3 cleanup PR, 2026-11-30); metric check 20/20 (Ganesh).
 - Earlier: analysis skeleton (PR #10), synthetic logs and scoring (PR #11), pilot outputs (PR #12).
+- **`src/odtr/analysis/stats.py`**, merged to main (2026-12-13): paired bootstrap CIs (10,000 resamples, seeded; numpy-style percentiles, the same as WS-B's retrieval CIs), exact McNemar, fixed/broken counts, the three-term decomposition, ranks and Spearman. 19 tests.
 
 ## In progress
-- **`src/odtr/analysis/stats.py`: done on `ws-d/fp4-stats`, awaiting PR** (FP4 sprint task, due Sat Dec 5).
-  - Paired bootstrap CIs (10,000 resamples, seeded), exact McNemar, fixed/broken counts, the three-term decomposition, ranks and Spearman.
-  - New `percentile`: linear interpolation, numpy's default, so our CIs are computed the same way as WS-B's retrieval CIs (`retrieval.py`).
-  - 19 tests with hand-computed answers in `tests/test_stats.py` (15 from the skeleton, 4 new). At study scale (600 queries, 10,000 resamples), one comparison takes 0.18 s.
-- **Next, the result tables in `report.py`**, on synthetic test-split logs:
-  - H1 view effects with CIs and McNemar p, and the `dfull` vs `d0_pad` length control;
-  - H2 model size; the H3 2×3 grid with prompt tokens;
-  - fixed/broken at three stages; the decomposition; Spearman trend;
-  - the Acc_orc − Acc_ret gap, and Acc_orc split by injected vs naturally retrieved gold (321/600 test pools injected, WS-B).
-  - The synthetic generator needs a `split` option (test, `api_subset`) for these tests.
-  - Then: E-D1, DEC-10, the freeze sign-off, HO-13 on the test runs, and the paper sections.
+- **The FP4 study tables, branch `ws-d/fp4-tables`: done, awaiting PR.** This is the code for HO-13 (full); only the test runs are missing.
+  - `src/odtr/analysis/tables.py` (new) computes each table from the records. `report.write_study_tables` writes `<table>.csv` (S-7 columns) and `<table>.md`, and `make analyze` now calls it.
+  - Tables:
+    - `view_effects` (H1): ΔAcc_orc, ΔAcc_ret and ΔRecall@10 against `d0`, with 95% bootstrap CIs and McNemar p;
+    - `length_control`: `dfull` against `d0_pad`;
+    - `size_effects` (H2): ΔAcc_orc on the API subset's queries, for every selector;
+    - `split_grid` (H3): Acc_ret and prompt tokens for the six cells, and each split cell against every unified condition on its retriever;
+    - `fixed_broken` at retrieval, oracle selection and end to end;
+    - `decomposition`; `trend` (Spearman); `gap` (Acc_orc − Acc_ret);
+    - `injected` (Acc_orc on injected vs naturally retrieved gold).
+  - Synthetic generator: a `split` option (test, `api_subset`; query IDs no longer depend on the split, so the API subset's queries are test queries) and `n_injected` for oracle pools. `DEFAULT_CONDITIONS` now has every kind of comparison.
+  - Tests: 15 in `tests/test_tables.py`, every expected value worked out by hand from the generator's rules; 4 more in `tests/test_report.py` (markdown layout, file names, `analyze` writes everything).
+  - Checked on the 46 pilot runs (1.3 s; the injected/retrieved split matches the November findings) and on a synthetic grid of FP4 size (99 Qwen runs × 600 queries plus 33 Gemini runs × 201): `analyze` takes 64 s.
+- **Next:** E-D1, DEC-10, the freeze sign-off, HO-13 on the test runs, and the paper sections. Figures: draw them in Overleaf (pgfplots) from the table CSVs, so no plotting dependency is needed.
 
 ## Blocked
 - **E-D1** (smallest detectable difference at n = 600) needs WS-C's E-C1 dev logs (`runs_tune/r1`, 1.7B and 8B, oracle `d0` and `dfull`), which are on Delta, not in the repo: ask Akshay for the archive. Fallback: the pilot records (real, but only 30 queries).
