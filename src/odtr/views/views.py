@@ -24,6 +24,7 @@ from odtr.contracts import (
     write_parquet,
 )
 from odtr.data import BUILD_INFO
+from odtr.manifest import CUT_VIEWS
 from odtr.selection import cap_card_text
 from odtr.views.errfb import balanced_cases, failure_cases, guidelines_prompt
 from odtr.views.files import (
@@ -92,15 +93,17 @@ def build() -> None:
 @app.command("check")
 def check_cmd(
     strict: Annotated[
-        bool, typer.Option(help="No pilot exception: all nine, full catalog.")
+        bool, typer.Option(help="No pilot exception: every FP4 view, full catalog.")
     ] = False,
 ) -> None:
     """Validate every view file under data/views (Rule 8) and print view statistics. With
-    --strict (the freeze, and the end of the pilot exception), all nine views must exist and each
-    must cover every tool in processed/tools.parquet."""
+    --strict (the freeze, and the end of the pilot exception), every view not cut from FP4
+    (`manifest.CUT_VIEWS`, DEC-15: all but `d_errfb`) must exist and cover every tool in
+    processed/tools.parquet; a cut view is not checked, as the freeze does not hash it."""
     out = data_path("views")
-    views = _existing(out, VIEW_IDS)
-    missing = [v for v in VIEW_IDS if v not in views]
+    ids = [v for v in VIEW_IDS if v not in CUT_VIEWS] if strict else list(VIEW_IDS)
+    views = _existing(out, ids)
+    missing = [v for v in ids if v not in views]
     if strict and missing:
         raise typer.BadParameter(f"missing views {missing}")
     coverage = check_views(views, partial=() if strict else GENERATED_VIEWS)

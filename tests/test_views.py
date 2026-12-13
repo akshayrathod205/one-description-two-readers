@@ -508,3 +508,15 @@ def test_cli_check_strict_needs_the_whole_catalog(tmp_path: Path) -> None:
     assert run.invoke(app, ["views", "check"], env=env).exit_code == 0
     res = run.invoke(app, ["views", "check", "--strict"], env=env)
     assert res.exit_code != 0 and "catalog tools" in res.output
+
+
+def test_cli_check_strict_skips_cut_views(tmp_path: Path) -> None:
+    # DEC-15: d_errfb was cut from FP4; --strict checks the other eight, like the freeze.
+    root, env = _fixture_root(tmp_path)
+    run = CliRunner()
+    (root / "views" / "d_errfb.parquet").unlink()
+    res = run.invoke(app, ["views", "check", "--strict"], env=env)
+    assert res.exit_code == 0, res.output
+    (root / "views" / "dcon.parquet").unlink()
+    res = run.invoke(app, ["views", "check", "--strict"], env=env)
+    assert res.exit_code != 0 and "dcon" in res.output
