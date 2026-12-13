@@ -149,11 +149,21 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
 - Date:
 
 ## DEC-11: Agentic scope
-- Status: parked until after FP3
+- Status: proposed 2026-12-13 (WS-0; the code is WS-A's, `src/odtr/agent.py`, PR #44)
 - Owner: WS-0
 - Decision:
+  - **Two architectures, reported side by side.** The *pipeline* is the controlled study: a retriever returns 10 tools and the LLM picks one. The *agent* is a LangGraph loop in which the LLM writes its own searches over the whole catalog, may search again, and ends with `select_tool` or `no_suitable_tool` (scored incorrect: every query has a gold tool).
+  - **Agent setup:** Gemini 3.5 Flash-Lite (the DEC-2 entry, the same model as the API pipeline block); search is `bm25s` with the Tool-REX settings (`retrieval.retrievers.bm25s`), k = 10, at most 3 searches; cards use the selector's card template, card cap (DEC-9 step 5) and parser.
+  - **Conditions:** three (index view, prompt view) pairs: `d0`/`d0`, `dfull`/`dfull`, `dfull`/`d0` (the split case), on the 200-query `api_subset`, the same queries as the `fp4_api` block, so the two architectures are compared on identical requests. Run after the freeze (Rule 4 locks `api_subset`).
+  - **Measures:** accuracy; `gold_seen` (a gold tool appeared in any search: the search reader); accuracy when gold was seen (the choosing reader); searches, model calls and tokens per request.
+  - **Not frozen:** `agent.py` (its prompt and search settings) is not in `configs/FROZEN.json`. Every agent run records the prompt's SHA-256, the settings and the view hashes, so results stay traceable.
+  - **Dev trial** (Samarth, 2026-12-13, 300 dev requests with the default views): accuracy 0.277, `gold_seen` 0.40, accuracy when seen 0.692, 1.42 searches and about 4,000 input tokens per request, 51 `no_suitable_tool`.
 - Why:
-- Date:
+  - The professor asked for an agentic system; the agent asks the study's question where an LLM drives the search, as in a real tool-using agent.
+  - Varying the views on one agent, instead of building several agents, keeps the comparison controlled and fits the time left.
+  - The dev trial shows the search is the agent's bottleneck (the gold tool appears in 40% of requests; once seen it is chosen 69% of the time), so description edits for the search reader may matter more in the agent than in the pipeline.
+  - BM25 only: dense search in the loop needs query embedding on the laptop; left out for time, stated as a limitation.
+- Date: 2026-12-13
 
 ## DEC-12: FP3 pilot scope
 - Status: proposed
@@ -178,3 +188,17 @@ One entry per decision in `PLAN.md` §5. The owner fills in the entry; the team 
   - Large files stay on each machine.
 - Why: Setting up a storage service costs time we don't have. The only expensive outputs that others need are small.
 - Date:
+
+## DEC-15: FP4 scope after the Delta queue delay
+- Status: decided 2026-12-13 (team)
+- Owner: team
+- Decision:
+  - **`d_errfb` is cut from FP4** (`TEAM.md` §3 cut order, item 2) and reported as future work. Its Delta generation chain is cancelled; the DEC-6 records and the guidelines (in Delta job 25189404's archive) are kept for the write-up.
+  - FP4 has 8 views. `configs/matrix.yaml`: 33 runs per selector (21 unified, 8 oracle, 4 split), so 99 Qwen runs on 600 test queries and 33 Gemini runs on the 200-query `api_subset`.
+  - The freeze hashes the 8 views (`CUT_VIEWS` in `src/odtr/manifest.py`); there is still one freeze.
+  - After the freeze, three things run in parallel: the Qwen chains on Delta (8B first), the Gemini pipeline block (`fp4_api`) and the agent (DEC-11), both from a laptop.
+  - **Cutoff: Tuesday 2026-12-15, morning.** The paper uses the Qwen runs finished by then. If none, the Gemini pipeline and agent results are the core and RQ2 (model size) is reported as not completed.
+- Why:
+  - The A40 queue made each job wait 12 to 24 hours: `d_errfb` finished 2 of about 6 jobs in two days and would have missed the deadline, holding up the freeze and every final run behind it.
+  - With the other views and all their pools done (HO-8), cutting `d_errfb` lets the freeze and the laptop runs happen at once, whatever the queue does.
+- Date: 2026-12-13

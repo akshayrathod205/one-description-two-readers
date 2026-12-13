@@ -35,33 +35,34 @@ blocks:
       views: [d0]
 
   # ---------------------------------------------------------------------------------------------
-  # FP4 (PLAN.md Phase 10). 37 runs per selector: 24 unified + 9 oracle + 4 split.
-  # 3 open selectors x 37 = 111 runs x 600 test queries (22,200 calls per selector), plus the API
-  # block below (37 runs x 200 = 7,400 calls): 148 runs. Test-split runs are refused until the
-  # freeze (Rule 4). Index views: the 8 that are indexed (d0_pad never is); prompt views: all 9.
+  # FP4 (PLAN.md Phase 10). 33 runs per selector: 21 unified + 8 oracle + 4 split.
+  # 3 open selectors x 33 = 99 runs x 600 test queries (19,800 calls per selector), plus the API
+  # block below (33 runs x 200 = 6,600 calls): 132 runs. Test-split runs are refused until the
+  # freeze (Rule 4). Index views: the 7 that are indexed (d0_pad never is); prompt views: all 8.
+  # d_errfb was cut on 2026-12-13 (DEC-15): its generation could not finish in the Delta queue.
   fp4:
     split: test
     selectors: [qwen3-1.7b-vllm, qwen3-4b-vllm, qwen3-8b-vllm]
-    unified: # 24 runs (E-A2, E-B3)
+    unified: # 21 runs (E-A2, E-B3)
       retrievers: [bm25, qwen3-emb, tool-embed]
-      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_queries, dcon, d_errfb]
-    oracle: # 9 runs (H1)
-      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_pad, d0_queries, dcon, d_errfb]
+      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_queries, dcon]
+    oracle: # 8 runs (H1)
+      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_pad, d0_queries, dcon]
     split_cells: # 4 runs (H3): the 2x3 grid minus its 2 unified cells
       retrievers: [qwen3-emb]
       index_views: [d0, dfull]
       prompt_views: [d0, dfull, dcon]
 
-  # E-C3: the same 37 cells for the API reference model (DEC-2, proposed) on the 200-query
+  # E-C3: the same 33 cells for the API reference model (DEC-2, proposed) on the 200-query
   # api_subset (its runs read the test pools, filtered). Key in .env only.
   fp4_api:
     split: api_subset
     selectors: [gemini-3.5-flash-lite]
     unified:
       retrievers: [bm25, qwen3-emb, tool-embed]
-      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_queries, dcon, d_errfb]
+      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_queries, dcon]
     oracle:
-      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_pad, d0_queries, dcon, d_errfb]
+      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_pad, d0_queries, dcon]
     split_cells:
       retrievers: [qwen3-emb]
       index_views: [d0, dfull]

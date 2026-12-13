@@ -1,5 +1,5 @@
 # Status — WS-0 (Integration and bootstrap)
-Last updated: 2026-12-04 by Akshay (Claude Code session)
+Last updated: 2026-12-13 by Akshay (Claude Code session; branch `ws-0/freeze-prep` from main at `0292b44`)
 
 ## Delivered
 <!-- handoffs (HO-n) and artifacts others may rely on; true once merged to main -->
@@ -11,6 +11,11 @@ Last updated: 2026-12-04 by Akshay (Claude Code session)
 - **HO-0 (FP3 scope)** merged in PR #9 (2026-11-26): the `pilot` split, the S-6 review fields, LF line endings for seam files and manifests.
 
 ## In progress
+- **Freeze prep, branch `ws-0/freeze-prep` (2026-12-13).**
+  - **DEC-15 (team, decided 2026-12-13):** `d_errfb` cut from FP4 (cut order item 2): the A40 queue made each job wait 12–24 h, so its chain (2 of about 6 jobs in two days) would have missed the deadline. One freeze with 8 views; Qwen chains, the Gemini block and the agent in parallel after it; cutoff Tuesday 2026-12-15, morning.
+  - `src/odtr/manifest.py`: `CUT_VIEWS` (`d_errfb`); the freeze hashes the other 8 views and no longer needs `d_errfb.parquet`. Tests: `test_freeze_skips_cut_views`, `test_freeze_still_needs_every_kept_view` (replaces `test_freeze_requires_all_nine_views`). `VIEW_IDS` (`config.py`) is unchanged: WS-A's and WS-B's code use it.
+  - **DEC-11 proposed:** the agent (WS-A's `agent.py`, PR #44) as the second architecture: Gemini 3.5 Flash-Lite, `d0`/`d0`, `dfull`/`dfull`, `dfull`/`d0`, on the 200-query `api_subset`. `agent.py` stays outside the freeze (its runs record the prompt hash and settings).
+  - Next: merge, then the freeze (`make freeze`, a person) with the full-catalog `dcon` and `d0_queries` views in `data/views/`.
 - **FP4 plan** on `ws-0/fp4-plan` (2026-12-04): the FP4 sprint replaces the FP3 sprint in `TEAM.md` §3 (dates, handoffs, Delta rules, compute budget, cut order), in each workstream file, and in `PLAN.md` §0. Also in `PLAN.md`: DEC-2 note (`gemini-2.5-flash` deprecated), DEC-11 (agent loop after the core runs), new DEC-14 (more open-weight families, from the professor's FP3 feedback), Phase 10 jobs under 60 minutes. `TEAM.md` §2: DEC-14 owner; M5 note that Akshay submits every Delta job.
 - FP4 handoff status is tracked in the `TEAM.md` §3 FP4 sprint table (Status column).
 
