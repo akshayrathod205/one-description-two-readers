@@ -245,10 +245,11 @@ RUNS_DIR=runs_tune/r1 bash scripts/delta/submit.sh select tune qwen3-8b-vllm
 bash scripts/delta/submit.sh select dec6 qwen3-8b-vllm
 # d_errfb (HO-11), after the DEC-6 run
 GUIDELINES_RECORDS=runs/dev__oracle__d0__qwen3-8b-vllm__t0/records.jsonl bash scripts/delta/submit.sh gen d_errfb
-# after the freeze (HO-14): the test blocks, one chain per selector
-bash scripts/delta/submit.sh select fp4 qwen3-1.7b-vllm
-bash scripts/delta/submit.sh select fp4 qwen3-4b-vllm
-bash scripts/delta/submit.sh select fp4 qwen3-8b-vllm
+# after the freeze (HO-14): the test runs as 4 chains per selector, most needed first (8B first;
+# configs/matrix.yaml, fp4_oracle .. fp4_rest_b; never `fp4` itself, which holds the same runs)
+for b in fp4_oracle fp4_h3 fp4_rest_a fp4_rest_b; do bash scripts/delta/submit.sh select $b qwen3-8b-vllm; done
+for b in fp4_oracle fp4_h3 fp4_rest_a fp4_rest_b; do bash scripts/delta/submit.sh select $b qwen3-1.7b-vllm; done
+for b in fp4_oracle fp4_h3 fp4_rest_a fp4_rest_b; do bash scripts/delta/submit.sh select $b qwen3-4b-vllm; done
 ```
 
 The API block (`fp4_api`, Gemini) runs from a laptop, not Delta: `set -a; source .env; set +a`, then `uv run odtr selection run-block --block fp4_api --selector gemini-3.5-flash-lite` (resumable).

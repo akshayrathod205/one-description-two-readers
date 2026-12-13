@@ -14,7 +14,11 @@ Last updated: 2026-12-13 by Akshay (Claude Code session; branch `ws-0/freeze-pre
 - **2026-12-13, branch `ws-0/freeze-prep`: FP4 blocks without `d_errfb` (DEC-15).**
   - `configs/matrix.yaml`: `d_errfb` removed from `fp4` and `fp4_api`. `odtr selection expand`: 99 `fp4` runs (3 selectors × 33: 21 unified, 8 oracle, 4 split) and 33 `fp4_api` runs, none with `d_errfb`.
   - The DEC-6 rerun (job 25170453, HO-10) was delivered to WS-A on 2026-12-11; the `d_errfb` chain (jobs 25189404–18) is cancelled after 2 jobs.
-  - Next: after the freeze, `submit.sh select fp4 qwen3-8b-vllm` first, then 1.7B and 4B; `fp4_api` from the laptop.
+  - Next: after the freeze, the 4 ordered blocks for 8B first (below), then 1.7B and 4B; `fp4_api` from the laptop.
+- **2026-12-13, branch `ws-c/fp4-run-order`: the FP4 Qwen runs in priority order (WS-D's request).**
+  - `configs/matrix.yaml`: 4 new blocks with the same 33 runs per selector as `fp4` (checked: 99 runs, no duplicates, identical set): `fp4_oracle` (8), `fp4_h3` (6: the 2x3 grid), `fp4_rest_a` (14: BM25 and Tool-Embed unified), `fp4_rest_b` (5: qwen3-emb unified, other views). Submitted as separate chains in that order, so a chain stopped at the cutoff loses the least needed runs; separate chains also wait in the queue in parallel. `fp4` stays for reference and must not be submitted alongside them.
+  - `run-block` orders a block's runs unified, oracle, split in `selection.py` (frozen), so the order comes from the blocks; `selection.py` is unchanged.
+  - `docs/serving.md` §9: the submit lines.
 - **2026-12-10, branch `ws-c/card-cap`: DEC-9 step 5, the card length cap (team agreed).**
   - `cap_card_text` and `selection.card_max_chars: 6000` (`configs/base.yaml`): a card text over 6,000 characters is cut and ends with ` [...]`, in every prompt (runs and `check-endpoint`). Two tests.
   - Why: the 5 `webtools_music` tools (40–68k-token docs) made 13–14 of 600 BM25 test prompts too long for Qwen3's 32k context. With the cap, 0 of 18,900 dev and test prompts are over the limit (largest 19,654 tokens, Qwen tokenizer). Cuts 145–147 tools per view (0.3%).
