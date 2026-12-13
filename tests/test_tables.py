@@ -24,8 +24,9 @@ import math
 import pytest
 
 from odtr.analysis.scoring import load_complete_runs
+from odtr.analysis.stats import approx_minimum_detectable_difference, minimum_detectable_difference
 from odtr.analysis.synthetic import DEFAULT_CONDITIONS, SyntheticCondition, write_synthetic_runs
-from odtr.analysis.tables import TABLES, study_tables
+from odtr.analysis.tables import TABLES, Study, index_runs, study_tables
 
 SEED = 1
 RESAMPLES = 2_000  # enough for the interval tests, and fast
@@ -198,3 +199,24 @@ def test_tables_are_deterministic(tmp_path):
     assert study_tables(runs, seed=SEED, n_resamples=500) == study_tables(
         runs, seed=SEED, n_resamples=500
     )
+
+
+# --- Sensitivity (E-D1) ------------------------------------------------------------------------
+
+
+def test_sensitivity_at_the_runs_own_size(study):
+    rows = study["sensitivity"]
+    rate = get(rows, "oracle/dfull", "discordant_rate")
+    assert rate.value == pytest.approx(5 / 30) and rate.n == 30  # 1 fixed + 4 broken
+    # At 30 queries no difference is detectable with 80% power, so there is no mde row.
+    assert not any(r.metric.startswith("mde") for r in rows if r.condition_id == "oracle/dfull")
+
+
+def test_sensitivity_at_a_target_size(tmp_path):
+    write_synthetic_runs(tmp_path, DEFAULT_CONDITIONS, seed=SEED)
+    rows = Study(index_runs(load_complete_runs(tmp_path)), seed=SEED).sensitivity(n_target=600)
+    exact = get(rows, "oracle/dfull", "mde_n600")
+    assert exact.value == pytest.approx(minimum_detectable_difference(600, 5 / 30))
+    assert exact.n == 30  # the flip rate was measured on 30 queries
+    approx = get(rows, "oracle/dfull", "mde_n600_approx")
+    assert approx.value == pytest.approx(approx_minimum_detectable_difference(600, 5 / 30))

@@ -1,0 +1,19 @@
+{
+  "block": "tune",
+  "selector": "qwen3-8b-vllm",
+  "finished_at": "2026-12-08T19:47:02.344194+00:00",
+  "runs": [
+    {
+      "config": "qwen3-8b-vllm__oracle__d0.yaml",
+      "condition_id": "oracle/d0",
+      "run_id": "dev__oracle__d0__qwen3-8b-vllm__t0",
+      "status": "complete"
+    },
+    {
+      "config": "qwen3-8b-vllm__oracle__dfull.yaml",
+      "condition_id": "oracle/dfull",
+      "run_id": "dev__oracle__dfull__qwen3-8b-vllm__t0",
+      "status": "complete"
+    }
+  ]
+}

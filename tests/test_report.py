@@ -20,6 +20,7 @@ from odtr.analysis.report import (
     metric_check_sample,
     pilot_table,
     study_table_markdown,
+    write_ed1,
     write_metric_check_sheet,
     write_pilot_outputs,
     write_study_tables,
@@ -251,3 +252,31 @@ def test_analyze_writes_every_output(tmp_path, monkeypatch):
     written = {p.name for p in (tmp_path / "results").iterdir()}
     assert {"run_registry.csv", "scores.csv", "metric_check.csv"} | PILOT_FILES <= written
     assert {f"{t}.csv" for t in TABLES} <= written
+
+
+def test_write_ed1(tmp_path):
+    write_synthetic_runs(tmp_path / "runs", DEFAULT_CONDITIONS, seed=1)
+    paths = write_ed1(tmp_path / "runs", tmp_path / "ed1", seed=1, n_target=600)
+    assert {p.name for p in paths} == {"ed1.csv", "ed1.md"}
+    rows = read_csv(tmp_path / "ed1" / "ed1.csv", ResultRow)
+    assert {r.table for r in rows} == {"ed1"}
+    metrics = {r.metric for r in rows if r.condition_id == "oracle/dfull"}
+    assert {"delta_acc_orc", "discordant_rate", "mde_n600", "mde_n600_approx"} <= metrics
+
+
+def test_write_ed1_can_reparse_with_tool_names(tmp_path):
+    write_synthetic_runs(tmp_path / "runs", DEFAULT_CONDITIONS, seed=1)
+    runs = load_complete_runs(tmp_path / "runs")
+    names = {t: t for _, recs in runs for r in recs for t in r.candidates}  # synthetic: name = ID
+    write_ed1(tmp_path / "runs", tmp_path / "logged", seed=1, n_target=600)
+    write_ed1(tmp_path / "runs", tmp_path / "reparsed", seed=1, n_target=600, tool_names=names)
+    logged = read_csv(tmp_path / "logged" / "ed1.csv", ResultRow)
+    assert logged == read_csv(tmp_path / "reparsed" / "ed1.csv", ResultRow)  # parser agrees
+    assert "as logged" in (tmp_path / "logged" / "ed1.md").read_text()
+    assert "re-parsed" in (tmp_path / "reparsed" / "ed1.md").read_text()
+
+
+def test_write_ed1_refuses_candidates_without_names(tmp_path):
+    write_synthetic_runs(tmp_path / "runs", DEFAULT_CONDITIONS, seed=1)
+    with pytest.raises(ValueError, match="no name"):
+        write_ed1(tmp_path / "runs", tmp_path / "ed1", seed=1, tool_names={"x": "x"})

@@ -28,6 +28,10 @@ Tables:
 - gap: Acc_orc - Acc_ret for each unified run, paired with the oracle run of its view.
 - injected: Acc_orc on the queries whose gold tool was injected into the oracle pool, and on
   those whose gold tool the dense d0 ranking had found (`gold_injected`).
+- sensitivity (E-D1): for each oracle view against d0, the share of queries whose outcome
+  flips (discordant_rate), and the smallest difference in Acc_orc that the exact McNemar
+  test detects with 80% power at the 5% level (mde_n<N>, plus mde_n<N>_approx). N is the
+  run's own number of queries here; E-D1 (`report.write_ed1`) asks for N = 600.
 
 Recall@10 here is on the run's own queries (from `gold_ranks`). Retrieval results over all
 ToolRet queries are WS-B's (`retrieval.py`). Tests: `tests/test_tables.py`.
@@ -52,9 +56,11 @@ from odtr.analysis.scoring import (
 from odtr.analysis.stats import (
     Correctness,
     accuracy_delta,
+    approx_minimum_detectable_difference,
     decompose,
     fixed_broken,
     mcnemar_exact,
+    minimum_detectable_difference,
     paired_bootstrap_ci,
     spearman,
 )
@@ -71,6 +77,7 @@ TABLES = (
     "trend",
     "gap",
     "injected",
+    "sensitivity",
 )
 BASE_VIEW = "d0"
 FULL_VIEW = "dfull"
@@ -361,6 +368,30 @@ class Study:
                     )
         return rows
 
+    def sensitivity(self, n_target: int | None = None) -> list[ResultRow]:
+        """Flip rate and smallest detectable difference for each oracle view against d0, at
+        `n_target` paired queries (default: the run's own n). The mde rows are left out when
+        no difference reaches 80% power at that size. Each row's n is the number of queries
+        the flip rate was measured on."""
+        rows = []
+        for selector, cid, records in self.runs_in("oracle"):
+            base = self.baseline(selector, records)
+            if base is None:
+                continue
+            counts = fixed_broken(correctness_by_query(base), correctness_by_query(records))
+            rate = (counts.fixed + counts.broken) / len(base)
+            rows.append(self.value("sensitivity", selector, cid, "discordant_rate", rate, base))
+            target = n_target or len(base)
+            exact = minimum_detectable_difference(target, rate) if rate > 0 else None
+            if exact is None:
+                continue
+            approx = approx_minimum_detectable_difference(target, rate)
+            rows.append(self.value("sensitivity", selector, cid, f"mde_n{target}", exact, base))
+            rows.append(
+                self.value("sensitivity", selector, cid, f"mde_n{target}_approx", approx, base)
+            )
+        return rows
+
     # --- one unpaired number ------------------------------------------------------------------
 
     @staticmethod
@@ -392,4 +423,5 @@ def study_tables(
         "trend": study.trend(),
         "gap": study.gap(),
         "injected": study.injected(),
+        "sensitivity": study.sensitivity(),
     }
