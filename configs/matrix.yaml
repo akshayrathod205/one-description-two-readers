@@ -53,6 +53,40 @@ blocks:
       index_views: [d0, dfull]
       prompt_views: [d0, dfull, dcon]
 
+  # The same 33 runs per selector as `fp4`, in 4 blocks submitted as separate Delta chains, in
+  # this order (WS-D's request, 2026-12-13): a chain stopped at the cutoff loses the runs it had
+  # not reached, so the runs the paper needs most go first. `run-block` always runs a block's
+  # unified cells, then oracle, then split (selection.py, frozen), so the order comes from the
+  # blocks. Run IDs do not name the block: the runs are the same as `fp4`'s. Submit these, not
+  # `fp4` (two chains on the same run would write the same records).
+  fp4_oracle: # 1. 8 runs (H1, RQ1/RQ2)
+    split: test
+    selectors: [qwen3-1.7b-vllm, qwen3-4b-vllm, qwen3-8b-vllm]
+    oracle:
+      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_pad, d0_queries, dcon]
+  fp4_h3: # 2. 6 runs: the H3 2x3 grid (4 split cells + the 2 unified cells on qwen3-emb)
+    split: test
+    selectors: [qwen3-1.7b-vllm, qwen3-4b-vllm, qwen3-8b-vllm]
+    unified:
+      retrievers: [qwen3-emb]
+      views: [d0, dfull]
+    split_cells:
+      retrievers: [qwen3-emb]
+      index_views: [d0, dfull]
+      prompt_views: [d0, dfull, dcon]
+  fp4_rest_a: # 3. 14 runs: unified on BM25 and Tool-Embed (E-A2, E-B3)
+    split: test
+    selectors: [qwen3-1.7b-vllm, qwen3-4b-vllm, qwen3-8b-vllm]
+    unified:
+      retrievers: [bm25, tool-embed]
+      views: [d0, d0_func, d0_tags, d0_whenlim, dfull, d0_queries, dcon]
+  fp4_rest_b: # 4. 5 runs: unified on qwen3-emb, the views not in fp4_h3
+    split: test
+    selectors: [qwen3-1.7b-vllm, qwen3-4b-vllm, qwen3-8b-vllm]
+    unified:
+      retrievers: [qwen3-emb]
+      views: [d0_func, d0_tags, d0_whenlim, d0_queries, dcon]
+
   # E-C3: the same 33 cells for the API reference model (DEC-2, proposed) on the 200-query
   # api_subset (its runs read the test pools, filtered). Key in .env only.
   fp4_api:
