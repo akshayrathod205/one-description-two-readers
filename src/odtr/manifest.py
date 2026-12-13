@@ -4,7 +4,7 @@
   written once and never overwritten: frozen artifacts such as the oracle pools are never
   rebuilt by code (Rule 2). `verify_manifest` fails on any changed, missing, or extra file.
 - `configs/FROZEN.json` hashes the prompts, `configs/base.yaml`, `configs/models.yaml`, the
-  nine view files, and `src/odtr/selection.py`. Runs on locked splits refuse to start unless
+  view files (all nine views except those cut from FP4), and `src/odtr/selection.py`. Runs on locked splits refuse to start unless
   it exists and matches (Rule 4). Freezing is a human action (`make freeze`).
 """
 
@@ -30,6 +30,10 @@ FROZEN_REPO_FILES: tuple[str, ...] = (
     "src/odtr/selection.py",
 )
 FROZEN_REPO_DIRS: tuple[str, ...] = ("prompts",)
+# Views cut from FP4 (DEC-15, 2026-12-13: d_errfb's generation could not finish in the Delta
+# queue). They have no view file, so the freeze neither needs nor hashes them.
+CUT_VIEWS: frozenset[str] = frozenset({"d_errfb"})
+FROZEN_VIEW_IDS: tuple[str, ...] = tuple(v for v in VIEW_IDS if v not in CUT_VIEWS)
 # OS and tool clutter that must not change a directory's hash.
 _IGNORED_NAMES = frozenset({".DS_Store", "__pycache__", ".ipynb_checkpoints"})
 _CHUNK = 1 << 20
@@ -152,7 +156,7 @@ def freeze_hashes(repo_root: Path, views_dir: Path) -> dict[str, str]:
             hashes.update({f"{rel_dir}/{k}": v for k, v in hash_tree(d).items()})
         else:
             missing.append(f"{rel_dir}/")
-    for view_id in VIEW_IDS:
+    for view_id in FROZEN_VIEW_IDS:
         p = views_dir / f"{view_id}.parquet"
         if p.is_file():
             hashes[f"views/{view_id}.parquet"] = sha256_file(p)

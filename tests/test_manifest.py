@@ -1,11 +1,13 @@
 """Rule 2 (data manifests) and Rule 4 (freeze and test-split lock)."""
 
+import json
 from pathlib import Path
 
 import pytest
 
 from odtr.config import VIEW_IDS
 from odtr.manifest import (
+    CUT_VIEWS,
     FreezeError,
     ManifestError,
     assert_split_allowed,
@@ -91,7 +93,8 @@ def frozen_inputs(tmp_path):
     (repo / "prompts" / "selector_system.txt").write_text("Pick one tool.\n")
     (repo / "src" / "odtr" / "selection.py").write_text("# parser\n")
     for v in VIEW_IDS:
-        (views / f"{v}.parquet").write_bytes(v.encode())
+        if v not in CUT_VIEWS:
+            (views / f"{v}.parquet").write_bytes(v.encode())
     return repo, views, repo / "configs" / "FROZEN.json"
 
 
@@ -99,6 +102,23 @@ def test_freeze_round_trip(frozen_inputs):
     repo, views, frozen = frozen_inputs
     digest = write_freeze(repo, views, frozen)
     assert verify_freeze(repo, views, frozen) == digest
+
+
+def test_freeze_skips_cut_views(frozen_inputs):
+    # DEC-15: d_errfb was cut from FP4 and has no view file; the freeze neither needs nor hashes it.
+    repo, views, frozen = frozen_inputs
+    assert "d_errfb" in CUT_VIEWS
+    write_freeze(repo, views, frozen)
+    files = json.loads(frozen.read_text())["files"]
+    assert "views/d_errfb.parquet" not in files
+    assert {f"views/{v}.parquet" for v in VIEW_IDS if v not in CUT_VIEWS} <= set(files)
+
+
+def test_freeze_still_needs_every_kept_view(frozen_inputs):
+    repo, views, frozen = frozen_inputs
+    (views / "dcon.parquet").unlink()
+    with pytest.raises(FreezeError, match="views/dcon.parquet"):
+        write_freeze(repo, views, frozen)
 
 
 @pytest.mark.parametrize(
@@ -132,13 +152,6 @@ def test_new_prompt_file_breaks_freeze(frozen_inputs):
     (repo / "prompts" / "new.txt").write_text("x")
     with pytest.raises(FreezeError, match="unexpected: prompts/new.txt"):
         verify_freeze(repo, views, frozen)
-
-
-def test_freeze_requires_all_nine_views(frozen_inputs):
-    repo, views, frozen = frozen_inputs
-    (views / "d_errfb.parquet").unlink()
-    with pytest.raises(FreezeError, match="d_errfb"):
-        write_freeze(repo, views, frozen)
 
 
 @pytest.mark.parametrize("split", ["test", "api_subset"])
