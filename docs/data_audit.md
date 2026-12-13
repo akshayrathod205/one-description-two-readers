@@ -565,6 +565,6 @@ uv run odtr views generate --view d_errfb --concurrency 16 --fallback-d0
 - If the guidelines prompt is too long for the context window, rerun with a smaller `--max-cases`. With the DEC-6 records of job 25170453 it is 22,167 tokens (§9), so 50 fits.
 - On Delta, `GUIDELINES_RECORDS=<records.jsonl> bash scripts/delta/submit.sh gen d_errfb` runs both steps: the first job writes the guidelines, then generates; its archive carries `views/logs/d_errfb_guidelines.json`. Review the guidelines from that archive while the rest of the chain runs; if they are unusable, cancel the chain. At temperature 0 the same inputs give the same guidelines, so new ones need a changed guidelines prompt or cases, then a fresh guidelines file and `d_errfb` log.
 
-**Before the freeze:** `uv run odtr views check --strict` must pass: all nine views present, each covering every catalog tool (the Rule 8 pilot exception ends).
+**Before the freeze:** `uv run odtr views check --strict` must pass: every FP4 view present (all nine but `d_errfb`, cut by DEC-15 and not hashed by the freeze), each covering every catalog tool (the Rule 8 pilot exception ends).
 
 **Dry run without a model:** add `--mock` to any command above (output under `views/_mock/`).
