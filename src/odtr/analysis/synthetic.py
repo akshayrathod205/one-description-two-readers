@@ -20,9 +20,18 @@ How outcomes are assigned (deterministic for a given seed):
    be correct if its gold tool was retrieved); the remaining `n_hits - n_correct` hits go to
    the other queries in shuffled order. On a hit the gold tool is ranked first; on a miss it
    is not in the pool. Oracle pools always contain the gold tool.
+4. Oracle pools only: the last `n_injected` queries in shuffled order have
+   `gold_injected=True` (the gold tool was added because the dense `d0` ranking missed it).
+   They come after the correct block, like the hard injected queries of the real pilot.
 
 Counts rather than rates, so there is no rounding. Latency and token counts are the
 constants below, so their means are known too.
+
+Every condition walks the same shuffled order, so outcomes overlap in a known way. For
+example, two oracle runs with no errors or parse failures and 17 and 20 correct answers have
+nested correct sets: 3 queries fixed and none broken. That makes paired statistics exactly
+predictable in tests. Synthetic logs are for known-answer tests only, never for estimating
+power: real views change only a few queries, which no rule here imitates.
 
 Try it: `odtr synthetic generate --out <dir>`, then `make analyze RUNS=<dir> OUT=<dir2>`.
 Tests: `tests/test_synthetic.py`.
@@ -46,6 +55,7 @@ from odtr.contracts import (
     RunManifest,
     RunRecord,
     RunSummary,
+    Split,
     SplitRow,
     write_json,
     write_jsonl,
@@ -76,8 +86,8 @@ class SyntheticCondition:
 
     `check(n_queries)` must reject impossible counts:
     - n_errors + n_parse_failures + n_correct <= n_queries;
-    - retrieved pools: n_hits is set and n_correct <= n_hits <= n_queries;
-    - oracle pools: index_view, retriever, and n_hits are None.
+    - retrieved pools: n_hits is set, n_correct <= n_hits <= n_queries, and n_injected = 0;
+    - oracle pools: index_view, retriever, and n_hits are None, and n_injected <= n_queries.
     """
 
     pool_type: Literal["retrieved", "oracle"]
@@ -88,6 +98,7 @@ class SyntheticCondition:
     n_correct: int = 0
     n_errors: int = 0
     n_parse_failures: int = 0
+    n_injected: int = 0  # oracle pools: queries whose gold tool was injected (step 4)
 
     @property
     def condition_id(self) -> str:
@@ -101,15 +112,22 @@ class SyntheticCondition:
         if self.pool_type == "oracle":
             if (self.index_view, self.retriever, self.n_hits) != (None, None, None):
                 raise ValueError(f"{name}: an oracle pool has no index_view, retriever, or n_hits")
+            if self.n_injected > n_queries:
+                raise ValueError(f"{name}: n_injected > {n_queries} queries")
             return
+        if self.n_injected:
+            raise ValueError(f"{name}: only oracle pools have injected gold tools")
         if self.n_hits is None:
             raise ValueError(f"{name}: a retrieved pool needs n_hits")
         if not self.n_correct <= self.n_hits <= n_queries:
             raise ValueError(f"{name}: need n_correct <= n_hits <= {n_queries}")
 
 
-# A small made-up grid for `odtr synthetic generate` (30 queries). The unified dfull run
-# raises Recall@10 but lowers Acc_ret: the pattern RQ1 looks for.
+# A small made-up grid for `odtr synthetic generate` and the study-table tests (30 queries).
+# It has every kind of comparison the tables make: oracle views against d0 (and the d0_pad
+# length control), unified views against d0 on two retrievers, and a split cell of the 2x3
+# grid with both unified cells on its retriever. The unified dfull runs raise Recall@10 but
+# lower Acc_ret: the pattern RQ1 looks for.
 DEFAULT_CONDITIONS: tuple[SyntheticCondition, ...] = (
     SyntheticCondition(
         "retrieved", prompt_view="d0", index_view="d0", retriever="bm25",
@@ -119,9 +137,19 @@ DEFAULT_CONDITIONS: tuple[SyntheticCondition, ...] = (
         "retrieved", prompt_view="dfull", index_view="dfull", retriever="bm25",
         n_hits=22, n_correct=11,
     ),
-    SyntheticCondition("oracle", prompt_view="d0", n_correct=20, n_parse_failures=1),
+    SyntheticCondition(
+        "oracle", prompt_view="d0", n_correct=20, n_parse_failures=1, n_injected=8,
+    ),
     SyntheticCondition("oracle", prompt_view="dfull", n_correct=17),
     SyntheticCondition("oracle", prompt_view="d0_pad", n_correct=19),
+    SyntheticCondition(
+        "retrieved", prompt_view="d0", index_view="d0", retriever="qwen3-emb",
+        n_hits=19, n_correct=13,
+    ),
+    SyntheticCondition(
+        "retrieved", prompt_view="dfull", index_view="dfull", retriever="qwen3-emb",
+        n_hits=21, n_correct=12,
+    ),
     SyntheticCondition(
         "retrieved", prompt_view="dfull", index_view="d0", retriever="qwen3-emb",
         n_hits=20, n_correct=15,
@@ -129,21 +157,23 @@ DEFAULT_CONDITIONS: tuple[SyntheticCondition, ...] = (
 )  # fmt: skip
 
 
-def synthetic_queries(n_per_category: int) -> list[SplitRow]:
-    """`n_per_category` fake queries in each of CATEGORIES, as `pilot` split rows.
+def synthetic_queries(n_per_category: int, split: Split = SYNTHETIC_SPLIT) -> list[SplitRow]:
+    """`n_per_category` fake queries in each of CATEGORIES, as rows of `split`.
 
-    IDs are "syn_<category>_<i>" (i zero-padded to 2 digits), the labeled tool is
-    "<query_id>_gold", and the gold set is that tool alone (no ToolEQ). Sorted by query ID.
+    IDs are "syn_<category>_<i>" (i zero-padded to 3 digits, whatever the split), the labeled
+    tool is "<query_id>_gold", and the gold set is that tool alone (no ToolEQ). Sorted by
+    query ID. Since IDs do not depend on the split, the `api_subset` queries (fewer per
+    category) are test queries, as in the real data.
     """
     queries = []
     for category in CATEGORIES:
         for i in range(n_per_category):
-            query_id = f"syn_{category}_{i:02d}"
+            query_id = f"syn_{category}_{i:03d}"
             gold = f"{query_id}_gold"
             queries.append(
                 SplitRow(
                     query_id=query_id,
-                    split=SYNTHETIC_SPLIT,
+                    split=split,
                     category=category,
                     text=f"Synthetic {category} query {i}",
                     labeled_tool_id=gold,
@@ -166,7 +196,7 @@ def make_records(
     - the pool is POOL_SIZE distinct tool IDs ("<query_id>_c0" ... plus the gold tool on a
       hit or an oracle pool);
     - retrieved records set `retrieved_list` (ranks 1..10) and `gold_ranks`; oracle records
-      set `gold_injected=False` and leave both null;
+      set `gold_injected` (step 4) and leave both null;
     - error records have `error` set and no output, tokens, latency, or finish_reason;
     - a parse failure has a raw output that names no candidate and `parsed_tool_id=None`.
     Call `condition.check(len(queries))` first. Records come out in query-ID order.
@@ -175,7 +205,7 @@ def make_records(
         raise ValueError("a synthetic run needs at least one query")
     condition.check(len(queries))
     queries = sorted(queries, key=lambda q: q.query_id)
-    outcomes, hits = _assign_outcomes(condition, [q.query_id for q in queries], seed)
+    outcomes, hits, injected = _assign_outcomes(condition, [q.query_id for q in queries], seed)
     run_id = _run_id(queries[0].split, condition.condition_id, selector)
     return [
         _make_record(
@@ -183,6 +213,7 @@ def make_records(
             query,
             outcome=outcomes[query.query_id],
             hit=query.query_id in hits,
+            injected=query.query_id in injected,
             run_id=run_id,
             selector=selector,
             started_at=START_TIME + timedelta(seconds=i),
@@ -193,9 +224,10 @@ def make_records(
 
 def _assign_outcomes(
     condition: SyntheticCondition, query_ids: Sequence[str], seed: int
-) -> tuple[dict[str, Outcome], set[str]]:
-    """Steps 1-3 of the module docstring. Returns {query_id: outcome} and the query IDs
-    whose gold tool was retrieved (always empty for an oracle pool)."""
+) -> tuple[dict[str, Outcome], set[str], set[str]]:
+    """Steps 1-4 of the module docstring. Returns {query_id: outcome}, the query IDs whose
+    gold tool was retrieved (retrieved pools), and those whose gold tool was injected
+    (oracle pools). Each set is empty for the other pool type."""
     order = list(query_ids)
     random.Random(seed).shuffle(order)
 
@@ -207,11 +239,12 @@ def _assign_outcomes(
     outcomes = dict(zip(order, plan, strict=True))
 
     if condition.pool_type == "oracle":
-        return outcomes, set()
+        injected = order[len(order) - condition.n_injected :]
+        return outcomes, set(), set(injected)
     correct = [q for q in order if outcomes[q] == "correct"]
     others = [q for q in order if outcomes[q] != "correct"]
     n_other_hits = condition.n_hits - condition.n_correct  # n_hits is set: see check()
-    return outcomes, set(correct + others[:n_other_hits])
+    return outcomes, set(correct + others[:n_other_hits]), set()
 
 
 def _run_id(split: str, condition_id: str, selector: str) -> str:
@@ -224,6 +257,7 @@ def _make_record(
     query: SplitRow,
     outcome: Outcome,
     hit: bool,
+    injected: bool,
     run_id: str,
     selector: str,
     started_at: datetime,
@@ -277,7 +311,7 @@ def _make_record(
         retrieved_list=retrieved_list,
         gold_ids=query.gold_ids,
         gold_ranks=gold_ranks,
-        gold_injected=False if condition.pool_type == "oracle" else None,
+        gold_injected=injected if condition.pool_type == "oracle" else None,
         raw_output=raw_output,
         parsed_name=answer,
         parsed_tool_id=answer,
@@ -358,10 +392,11 @@ def write_synthetic_runs(
     seed: int,
     n_per_category: int = 10,
     selectors: Sequence[str] = (SYNTHETIC_SELECTOR,),
+    split: Split = SYNTHETIC_SPLIT,
 ) -> list[Path]:
-    """One synthetic run per (selector, condition), all on the same queries. Return the run
-    directories in the order written."""
-    queries = synthetic_queries(n_per_category)
+    """One synthetic run per (selector, condition), all on the same queries of `split`.
+    Return the run directories in the order written."""
+    queries = synthetic_queries(n_per_category, split)
     paths = []
     for selector in selectors:
         for condition in conditions:
@@ -381,10 +416,11 @@ def generate_cmd(
     out: Annotated[Path, typer.Option(help="Runs directory to write into.")],
     n_per_category: Annotated[int, typer.Option(min=1, help="Queries per category.")] = 10,
     seed: Annotated[int | None, typer.Option(help="Default: global_seed in base.yaml.")] = None,
+    split: Annotated[str, typer.Option(help="pilot, dev, test or api_subset.")] = SYNTHETIC_SPLIT,
 ) -> None:
     """Write DEFAULT_CONDITIONS as synthetic runs, e.g. to try `make analyze RUNS=<out>`."""
     from odtr.config import load_base
 
     seed = load_base()["global_seed"] if seed is None else seed
-    paths = write_synthetic_runs(out, DEFAULT_CONDITIONS, seed, n_per_category)
+    paths = write_synthetic_runs(out, DEFAULT_CONDITIONS, seed, n_per_category, split=split)
     typer.echo(f"{len(paths)} synthetic runs written to {out}")

@@ -1,7 +1,6 @@
-"""Tests for the FP3 pilot outputs in odtr.analysis.report.
+"""Tests for odtr.analysis.report: the pilot outputs, the study-table files, and `analyze`.
 
-The registry and the `analyze` command as a whole are covered end to end by
-tests/test_pipeline.py.
+The registry and the `analyze` command are also covered end to end by tests/test_pipeline.py.
 """
 
 from __future__ import annotations
@@ -12,6 +11,7 @@ import pytest
 
 from odtr.analysis.report import (
     PILOT_COLUMNS,
+    analyze,
     estimate_cost_usd,
     estimate_hours,
     load_tool_names,
@@ -19,11 +19,15 @@ from odtr.analysis.report import (
     metric_check_agreement,
     metric_check_sample,
     pilot_table,
+    study_table_markdown,
     write_metric_check_sheet,
     write_pilot_outputs,
+    write_study_tables,
 )
 from odtr.analysis.scoring import load_complete_runs, pilot_scores
-from odtr.contracts import ResultRow
+from odtr.analysis.synthetic import DEFAULT_CONDITIONS, write_synthetic_runs
+from odtr.analysis.tables import TABLES
+from odtr.contracts import ResultRow, read_csv
 
 PILOT_FILES = {"pilot_scores.csv", "pilot_unified.md", "pilot_oracle.md", "pilot_split.md"}
 
@@ -191,3 +195,59 @@ def test_pilot_scores_feed_the_tables(fixture_runs_dir):
     oracle = pilot_table(rows, "oracle")
     assert [t["condition_id"] for t in oracle] == ["oracle/d0", "oracle/dfull"]
     assert oracle[0]["accuracy"] == pytest.approx(2 / 6)
+
+
+# --- Study tables (FP4) ----------------------------------------------------------------------
+
+
+def paired(condition_id: str, value: float, low: float, high: float, p: float) -> ResultRow:
+    return ResultRow(
+        table="view_effects", selector="s", condition_id=condition_id, metric="delta_acc_orc",
+        value=value, ci_low=low, ci_high=high, p_value=p, n=30,
+    )  # fmt: skip
+
+
+def test_study_table_markdown():
+    rows = [
+        paired("oracle/dfull", -0.1, -0.2, 0.0, 0.375),
+        paired("oracle/d0_pad", -1 / 30, -0.1, 0.0333, 1.0),
+    ]
+    assert study_table_markdown(rows) == (
+        "| selector | condition_id | n | delta_acc_orc |\n"
+        "|---|---|---|---|\n"
+        "| s | oracle/d0_pad | 30 | -0.033 [-0.100, 0.033] p=1 |\n"
+        "| s | oracle/dfull | 30 | -0.100 [-0.200, 0.000] p=0.375 |\n"
+    )
+
+
+def test_study_table_markdown_counts_and_mixed_n():
+    counts = ResultRow(table="fixed_broken", selector="s", condition_id="oracle/dfull",
+                       metric="oracle_fixed", value=4.0, n=30)  # fmt: skip
+    assert "| 4 |" in study_table_markdown([counts])
+    groups = [
+        ResultRow(table="injected", selector="s", condition_id="oracle/d0",
+                  metric="acc_orc_injected", value=0.0, n=8),
+        ResultRow(table="injected", selector="s", condition_id="oracle/d0",
+                  metric="acc_orc_retrieved", value=20 / 22, n=22),
+    ]  # fmt: skip
+    # The two cells have different n, so each states its own and the n column is "-".
+    assert study_table_markdown(groups).endswith(
+        "| s | oracle/d0 | - | 0.000 (n=8) | 0.909 (n=22) |\n"
+    )
+
+
+def test_write_study_tables(tmp_path):
+    write_synthetic_runs(tmp_path / "runs", DEFAULT_CONDITIONS, seed=1)
+    paths = write_study_tables(tmp_path / "runs", tmp_path / "results", seed=1)
+    assert {p.name for p in paths} == {f"{t}.{ext}" for t in TABLES for ext in ("csv", "md")}
+    rows = read_csv(tmp_path / "results" / "view_effects.csv", ResultRow)
+    assert rows and all(r.table == "view_effects" for r in rows)
+
+
+def test_analyze_writes_every_output(tmp_path, monkeypatch):
+    monkeypatch.delenv("ODTR_DATA_ROOT", raising=False)
+    write_synthetic_runs(tmp_path / "runs", DEFAULT_CONDITIONS, seed=1)
+    analyze(runs=tmp_path / "runs", out=tmp_path / "results")
+    written = {p.name for p in (tmp_path / "results").iterdir()}
+    assert {"run_registry.csv", "scores.csv", "metric_check.csv"} | PILOT_FILES <= written
+    assert {f"{t}.csv" for t in TABLES} <= written
