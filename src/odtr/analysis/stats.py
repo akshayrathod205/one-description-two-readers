@@ -15,6 +15,8 @@ import math
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cache
+from statistics import NormalDist
 
 # {query_id: True if the query was answered correctly (or retrieved)} for one run.
 Correctness = dict[str, bool]
@@ -227,3 +229,99 @@ def spearman(x: Sequence[float], y: Sequence[float]) -> float:
     if spread_x == 0 or spread_y == 0:
         raise ValueError("spearman is undefined when a sequence is constant")
     return sum(a * b for a, b in zip(dx, dy, strict=True)) / (spread_x * spread_y)
+
+
+# --- Power and the smallest detectable difference (E-D1) --------------------------------------
+
+
+# Two views can only differ on the queries whose outcome flips between them. If a fraction
+# `discordant_rate` of queries flips, and the variant is better by `delta` in accuracy, then
+# of the flipped queries a share q = (rate + delta) / (2 * rate) are "fixed" and the rest
+# "broken", so that E[fixed - broken] = n * delta. E-D1 uses the flip rate observed between
+# two real dev runs to find the smallest delta the test split (n = 600) can detect.
+
+
+def mcnemar_power(n: int, discordant_rate: float, delta: float, alpha: float = 0.05) -> float:
+    """Probability that `mcnemar_exact` (two-sided, level `alpha`) detects a true difference
+    `delta` in accuracy on `n` paired queries, when a fraction `discordant_rate` flips.
+
+    The number of flips is D ~ Binomial(n, discordant_rate). Given D = d, the fixed count is
+    b ~ Binomial(d, q), and the test rejects when min(b, d - b) <= k_d, the largest k whose
+    p-value 2 * P(Binomial(d, 1/2) <= k) is at most alpha. So
+
+        power = sum_d P(D = d) * (P(b <= k_d) + P(b >= d - k_d))
+    """
+    _check_rate(discordant_rate)
+    if not 0 <= delta <= discordant_rate:
+        raise ValueError("delta must lie between 0 and the discordant rate")
+    q = (discordant_rate + delta) / (2 * discordant_rate)
+    total = 0.0
+    for d in range(n + 1):
+        weight = _binomial_pmf(d, n, discordant_rate)
+        k = _critical_count(d, alpha)
+        if weight < 1e-15 or k < 0:  # negligible, or no outcome of d flips is significant
+            continue
+        lower = sum(_binomial_pmf(b, d, q) for b in range(k + 1))
+        upper = sum(_binomial_pmf(b, d, q) for b in range(d - k, d + 1))
+        total += weight * (lower + upper)
+    return total
+
+
+def minimum_detectable_difference(
+    n: int, discordant_rate: float, alpha: float = 0.05, power: float = 0.8
+) -> float | None:
+    """The smallest difference in accuracy that `mcnemar_exact` detects with probability
+    `power` on `n` paired queries with this flip rate, found by bisection on `mcnemar_power`
+    (to within 1e-4). None if even delta = discordant_rate (every flip one way) falls short.
+    """
+    _check_rate(discordant_rate)
+    if mcnemar_power(n, discordant_rate, discordant_rate, alpha) < power:
+        return None
+    low, high = 0.0, discordant_rate
+    while high - low > 1e-4:
+        middle = (low + high) / 2
+        if mcnemar_power(n, discordant_rate, middle, alpha) >= power:
+            high = middle
+        else:
+            low = middle
+    return high
+
+
+def approx_minimum_detectable_difference(
+    n: int, discordant_rate: float, alpha: float = 0.05, power: float = 0.8
+) -> float:
+    """The usual normal approximation of `minimum_detectable_difference`:
+
+        delta = (z_{1 - alpha/2} + z_{power}) * sqrt(discordant_rate / n)
+
+    It ignores the delta**2 term in the variance and the test's discreteness: a check on the
+    exact value, not a replacement for it.
+    """
+    _check_rate(discordant_rate)
+    z = NormalDist().inv_cdf
+    return (z(1 - alpha / 2) + z(power)) * math.sqrt(discordant_rate / n)
+
+
+def _check_rate(discordant_rate: float) -> None:
+    if not 0 < discordant_rate <= 1:
+        raise ValueError(f"the discordant rate must be in (0, 1], got {discordant_rate}")
+
+
+def _binomial_pmf(k: int, n: int, p: float) -> float:
+    """P(Binomial(n, p) = k), computed in log space so large n does not overflow."""
+    if p in (0.0, 1.0):
+        return float(k == (n if p == 1.0 else 0))
+    log_comb = math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
+    return math.exp(log_comb + k * math.log(p) + (n - k) * math.log1p(-p))
+
+
+@cache
+def _critical_count(d: int, alpha: float) -> int:
+    """The largest k with 2 * P(Binomial(d, 1/2) <= k) <= alpha, or -1 if there is none:
+    with d flips, the exact McNemar test rejects when min(fixed, broken) <= k."""
+    cumulative = 0
+    for k in range(d + 1):
+        cumulative += math.comb(d, k)
+        if 2 * cumulative / 2**d > alpha:
+            return k - 1
+    return d  # unreachable for alpha < 1

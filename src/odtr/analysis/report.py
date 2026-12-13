@@ -27,9 +27,10 @@ from odtr.analysis.scoring import (
     load_complete_runs,
     load_runs,
     pilot_scores,
+    reparse,
     score_run,
 )
-from odtr.analysis.tables import study_tables
+from odtr.analysis.tables import Study, index_runs, study_tables
 from odtr.config import REPO_ROOT, ConfigError, data_path, load_base
 from odtr.contracts import (
     RegistryRow,
@@ -407,3 +408,84 @@ def write_study_tables(runs_dir: Path, out_dir: Path, seed: int) -> list[Path]:
         md_path.write_text(study_table_markdown(rows), encoding="utf-8", newline="\n")
         paths += [csv_path, md_path]
     return paths
+
+
+# --- E-D1: the statistics dry run --------------------------------------------------------------
+
+# Test queries per open selector (PLAN.md §2): the size E-D1 asks about.
+ED1_TARGET_N = 600
+
+
+def write_ed1(
+    runs_dir: Path,
+    out_dir: Path,
+    seed: int,
+    n_target: int = ED1_TARGET_N,
+    tool_names: dict[str, str] | None = None,
+) -> list[Path]:
+    """E-D1 (`workstreams/WS-D_analysis_split.md`): from paired real dev runs, how small a
+    difference in Acc_orc can the test split detect?
+
+    Writes `ed1.csv` (S-7 columns, table "ed1") and `ed1.md` with, for each oracle view
+    against d0 and each selector: the observed difference on the dev queries (with its CI and
+    McNemar p), the share of queries that flip, and the smallest difference detectable with
+    80% power at `n_target` queries (exact, and the normal approximation). Return the paths.
+
+    With `tool_names` (tool_id -> name), every record is first re-scored with the current
+    parser (`scoring.reparse`), for runs logged before a parser fix. Raise ValueError if a
+    candidate has no name. `ed1.md` starts with a line saying which was done.
+    """
+    runs = load_complete_runs(runs_dir)
+    if tool_names is not None:
+        missing = {t for _, recs in runs for r in recs for t in r.candidates} - tool_names.keys()
+        if missing:
+            raise ValueError(
+                f"{len(missing)} candidate tools have no name; the dev pools need the full "
+                "catalog's names (the d0 view in $ODTR_DATA_ROOT/views)"
+            )
+        runs = [(m, reparse(recs, tool_names)) for m, recs in runs]
+    study = Study(index_runs(runs), seed)
+    rows = [r for r in study.view_effects() if r.metric == "delta_acc_orc"]
+    rows += study.sensitivity(n_target)
+    rows = [r.model_copy(update={"table": "ed1"}) for r in rows]
+    out_dir = Path(out_dir)
+    csv_path, md_path = out_dir / "ed1.csv", out_dir / "ed1.md"
+    write_csv(csv_path, rows, ResultRow)
+    note = (
+        "Outcomes re-parsed with the current parser (DEC-9)."
+        if tool_names is not None
+        else "Outcomes as logged (not re-parsed)."
+    )
+    md_path.write_text(f"{note}\n\n{study_table_markdown(rows)}", encoding="utf-8", newline="\n")
+    return [csv_path, md_path]
+
+
+@app.command("ed1")
+def ed1_cmd(
+    runs: Annotated[Path, typer.Option(help="Paired dev runs (oracle d0 and other views).")],
+    out: Annotated[Path, typer.Option(help="Output directory.")],
+    n: Annotated[int, typer.Option(min=1, help="Queries to detect a difference on.")] = (
+        ED1_TARGET_N
+    ),
+    reparse_outputs: Annotated[
+        bool,
+        typer.Option(
+            "--reparse/--as-logged",
+            help="Re-score with the current parser (needs tool names in $ODTR_DATA_ROOT/views).",
+        ),
+    ] = True,
+) -> None:
+    """E-D1: the smallest detectable difference in Acc_orc at n queries, from dev runs.
+
+    By default the outputs are re-parsed with the current parser, since WS-C's E-C1 r1 runs
+    predate the DEC-9 return-type fix."""
+    names = None
+    if reparse_outputs:
+        names = load_tool_names()
+        if names is None:
+            raise typer.BadParameter(
+                "re-parsing needs tool names: set ODTR_DATA_ROOT to a data root whose views/ "
+                "holds the d0 view, or pass --as-logged"
+            )
+    paths = write_ed1(runs, out, seed=load_base()["global_seed"], n_target=n, tool_names=names)
+    typer.echo(f"E-D1 written: {', '.join(p.name for p in paths)}")

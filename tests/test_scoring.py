@@ -23,9 +23,11 @@ from odtr.analysis.scoring import (
     mean_tokens,
     pilot_scores,
     recall_at_k,
+    reparse,
     retrieval_hit,
     wall_clock_s,
 )
+from odtr.analysis.synthetic import SyntheticCondition, make_records, synthetic_queries
 from odtr.contracts import RunSummary, read_json
 
 
@@ -156,3 +158,51 @@ def test_pilot_scores_metrics(runs):
     oracle_manifest, oracle, _ = runs["oracle/d0"]
     oracle_metrics = {r.metric for r in pilot_scores(oracle_manifest, oracle)}
     assert "acc_orc" in oracle_metrics and "recall_at_10" not in oracle_metrics
+
+
+# --- Re-parsing runs logged before a parser fix --------------------------------------------------
+
+ORACLE = SyntheticCondition("oracle", prompt_view="d0", n_correct=3, n_parse_failures=2)
+
+
+def synthetic_oracle():
+    """6 records; synthetic tool names equal their IDs, so `names` below is the identity."""
+    records = make_records(ORACLE, synthetic_queries(2), seed=1)
+    names = {t: t for r in records for t in r.candidates}
+    return records, names
+
+
+def test_reparse_changes_nothing_when_the_parser_agrees():
+    records, names = synthetic_oracle()
+    assert reparse(records, names) == records  # no answer that already parsed changes
+
+
+def test_reparse_turns_a_failure_into_an_answer():
+    records, names = synthetic_oracle()
+    i = next(i for i, r in enumerate(records) if r.parse_failure)
+    gold = records[i].gold_ids[0]
+    # The model answered the bare name of a candidate whose full name has a signature and a
+    # return type: the current parser (DEC-9) matches it, the old one did not.
+    records[i] = records[i].model_copy(update={"raw_output": "solve"})
+    names[gold] = "solve(x: int) -> int"
+    fixed = reparse(records, names)[i]
+    assert (fixed.parse_failure, fixed.parsed_tool_id, fixed.correct) == (False, gold, True)
+    assert fixed.parsed_name == "solve(x: int) -> int"
+
+
+def test_reparse_uses_the_card_suffixes_for_shared_names():
+    records, names = synthetic_oracle()
+    i = next(i for i, r in enumerate(records) if r.parse_failure)
+    first, second = records[i].candidates[:2]  # pool order
+    names[first] = names[second] = "lookup"
+    bare = reparse([records[i].model_copy(update={"raw_output": "lookup"})], names)[0]
+    assert bare.parse_failure  # a bare shared name chooses nothing
+    suffixed = reparse([records[i].model_copy(update={"raw_output": "lookup [2]"})], names)[0]
+    assert suffixed.parsed_tool_id == second
+
+
+def test_reparse_needs_every_candidate_name():
+    records, names = synthetic_oracle()
+    del names[records[0].candidates[0]]
+    with pytest.raises(KeyError):
+        reparse(records, names)

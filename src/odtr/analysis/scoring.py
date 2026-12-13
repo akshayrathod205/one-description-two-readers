@@ -263,3 +263,48 @@ def pilot_scores(manifest: RunManifest, records: Sequence[RunRecord]) -> list[Re
         for metric, value in values.items()
         if value is not None
     ]
+
+
+# --- Re-parsing runs logged before a parser fix --------------------------------------------------
+
+
+def reparse(records: Sequence[RunRecord], tool_names: dict[str, str]) -> list[RunRecord]:
+    """Re-score records with the current output parser (DEC-9, `selection.parse_output`).
+
+    For runs logged before a parser fix, such as WS-C's E-C1 r1 runs used by E-D1. Each
+    record's candidate names are rebuilt as its cards showed them (`selection.disambiguate`
+    adds "[k]" to shared names, in pool order), its raw output is parsed again, and
+    parsed_name, parsed_tool_id, parse_failure and correct are recomputed. Error records are
+    returned unchanged. The run files are never rewritten (Rule 7): this is for analysis only,
+    and the report says which runs were re-parsed.
+
+    `tool_names` is tool_id -> name (`report.load_tool_names`). Raise KeyError if a candidate
+    has no name.
+    """
+    from odtr.contracts import ViewRow
+    from odtr.selection import disambiguate, parse_output
+
+    out = []
+    for r in records:
+        if r.error is not None or r.raw_output is None:
+            out.append(r)
+            continue
+        # disambiguate works on cards; only the tool IDs and names matter here.
+        names = [tool_names[t] for t in r.candidates]
+        cards = [
+            ViewRow(tool_id=t, name=name, text=name, n_words=len(name.split()))
+            for t, name in zip(r.candidates, names, strict=True)
+        ]
+        candidates = [(c.tool_id, c.name) for c in disambiguate(cards)]
+        name, tool_id = parse_output(r.raw_output, candidates)
+        out.append(
+            r.model_copy(
+                update={
+                    "parsed_name": name,
+                    "parsed_tool_id": tool_id,
+                    "parse_failure": tool_id is None,
+                    "correct": tool_id in r.gold_ids,
+                }
+            )
+        )
+    return out

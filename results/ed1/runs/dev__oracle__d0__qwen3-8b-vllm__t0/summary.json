@@ -1,0 +1,15 @@
+{
+  "backend": "vllm 0.33.0 (bf16)",
+  "completion_tokens": 2035,
+  "condition_id": "oracle/d0",
+  "n_failures": 0,
+  "n_parse_failures": 14,
+  "n_records": 300,
+  "prompt_tokens": 741166,
+  "run_id": "dev__oracle__d0__qwen3-8b-vllm__t0",
+  "selector": "qwen3-8b-vllm",
+  "selector_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "total_tokens": 743201,
+  "trial_id": 0,
+  "wall_clock_s": 116.107831
+}

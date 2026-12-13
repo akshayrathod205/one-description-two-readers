@@ -9,9 +9,12 @@ import pytest
 from odtr.analysis.stats import (
     FixedBroken,
     accuracy_delta,
+    approx_minimum_detectable_difference,
     decompose,
     fixed_broken,
     mcnemar_exact,
+    mcnemar_power,
+    minimum_detectable_difference,
     paired_bootstrap_ci,
     paired_queries,
     percentile,
@@ -142,3 +145,46 @@ def test_spearman_rejects_constant_input():
 def test_spearman_rejects_unequal_or_too_short_input(x, y):
     with pytest.raises(ValueError):
         spearman(x, y)
+
+
+# --- Power and the smallest detectable difference (E-D1) --------------------------------------
+
+
+def test_mcnemar_power_by_hand():
+    # 6 queries, all of which flip. With d = 6 flips the exact test rejects only when all 6 go
+    # one way (p = 2/64 = 0.031; one the other way already gives p = 0.22). A flip is "fixed"
+    # with probability q = (rate + delta) / (2 rate).
+    assert mcnemar_power(6, discordant_rate=1.0, delta=0.0) == pytest.approx(2 / 64)  # size
+    assert mcnemar_power(6, discordant_rate=1.0, delta=0.5) == pytest.approx(0.75**6 + 0.25**6)
+    assert mcnemar_power(6, discordant_rate=1.0, delta=1.0) == pytest.approx(1.0)
+
+
+def test_mcnemar_power_grows_with_the_difference_and_keeps_its_level():
+    powers = [mcnemar_power(600, 0.08, delta) for delta in (0.0, 0.01, 0.02, 0.04)]
+    assert powers == sorted(powers)
+    assert powers[0] <= 0.05  # the exact test never exceeds its level
+
+
+def test_approximate_mde():
+    # (z_0.975 + z_0.80) * sqrt(rate / n), the usual normal approximation
+    expected = (1.959964 + 0.841621) * (0.10 / 600) ** 0.5
+    assert approx_minimum_detectable_difference(600, 0.10) == pytest.approx(expected, rel=1e-5)
+
+
+def test_exact_mde_is_the_smallest_difference_with_enough_power():
+    mde = minimum_detectable_difference(600, 0.08)
+    assert mcnemar_power(600, 0.08, mde) >= 0.8
+    assert mcnemar_power(600, 0.08, mde - 0.002) < 0.8
+    assert mde == pytest.approx(approx_minimum_detectable_difference(600, 0.08), rel=0.15)
+
+
+def test_mde_is_none_when_no_difference_reaches_the_power():
+    # 30 queries with 1 in 6 flipping: about 5 flips, and even all 5 going one way gives
+    # p = 2/32 > 0.05. No difference is detectable with 80% power.
+    assert minimum_detectable_difference(30, 5 / 30) is None
+
+
+@pytest.mark.parametrize("rate", [0.0, 1.5])
+def test_mde_rejects_an_impossible_discordant_rate(rate):
+    with pytest.raises(ValueError):
+        minimum_detectable_difference(600, rate)

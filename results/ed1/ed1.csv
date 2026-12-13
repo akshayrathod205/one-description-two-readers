@@ -1,0 +1,9 @@
+table,selector,condition_id,metric,value,ci_low,ci_high,p_value,n
+ed1,qwen3-1.7b-vllm,oracle/dfull,delta_acc_orc,0.0033333333333333335,-0.03,0.03333333333333333,1.0,300
+ed1,qwen3-8b-vllm,oracle/dfull,delta_acc_orc,0.016666666666666666,-0.006666666666666667,0.04,0.266845703125,300
+ed1,qwen3-1.7b-vllm,oracle/dfull,discordant_rate,0.07666666666666666,,,,300
+ed1,qwen3-1.7b-vllm,oracle/dfull,mde_n600,0.032568359374999994,,,,300
+ed1,qwen3-1.7b-vllm,oracle/dfull,mde_n600_approx,0.03166879237514687,,,,300
+ed1,qwen3-8b-vllm,oracle/dfull,discordant_rate,0.043333333333333335,,,,300
+ed1,qwen3-8b-vllm,oracle/dfull,mde_n600,0.02462890625,,,,300
+ed1,qwen3-8b-vllm,oracle/dfull,mde_n600_approx,0.023808896160251867,,,,300
