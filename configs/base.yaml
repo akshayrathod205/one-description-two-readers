@@ -112,7 +112,8 @@ retrieval:
       max_seq_length: 8192  # as qwen3-emb; the model repo stores no sentence_bert_config.json
       batch_size: 16
       max_batch_tokens: 16384  # memory only, as qwen3-emb
-    # --- E-B1 only (replication_only: never pooled, never in a run; docs/replication.md §3) ---
+    # --- E-B1 only (replication_only: never pooled, never in a pipeline run; docs/replication.md §3).
+    # The DEC-11 agent's search reads the bm25s settings below (src/odtr/agent.py, SEARCH_RETRIEVER). ---
     # BM25 as Tool-REX ran it: bm25s 0.2.5, BM25() defaults, English stopwords, no stemming.
     bm25s:
       type: bm25s

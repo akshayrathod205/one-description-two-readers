@@ -2,7 +2,7 @@
 
 Owner: WS-B. This file holds the reported numbers we must match (`PLAN.md` Phase 4 gate), the retrieval setup they came from, our results, and the oracle-pool gold-injection rates (Phase 5).
 
-**Gate.** Our Recall@10 and nDCG@10 must be within 1 point of the reported value for every retriever the paper reports. Part 1 is `d0` and unblocks the oracle pools. Part 2 is `dfull` and is required before the freeze. If a value is outside tolerance, stop and report it. Nothing is tuned to close a gap without team approval. The replication runs in Tool-REX's setting, with retrievers marked `replication_only` in `configs/base.yaml` (`bm25s`, `bm25s-inst`, `qwen3-emb-inst`); their caches are never pooled and no run uses them.
+**Gate.** Our Recall@10 and nDCG@10 must be within 1 point of the reported value for every retriever the paper reports. Part 1 is `d0` and unblocks the oracle pools. Part 2 is `dfull` and is required before the freeze. If a value is outside tolerance, stop and report it. Nothing is tuned to close a gap without team approval. The replication runs in Tool-REX's setting, with retrievers marked `replication_only` in `configs/base.yaml` (`bm25s`, `bm25s-inst`, `qwen3-emb-inst`, `tool-embed-inst`); their caches are never pooled and no pipeline run uses them. The DEC-11 agent is the one exception: its in-loop search is BM25 with the `bm25s` settings (`src/odtr/agent.py`), built from the view files on the laptop, not from these caches.
 
 Status (2026-12-09; details in §5):
 - **E-B1 Part 1 (`d0`): passed.** Both retrievers reproduce Tool-REX's `d0` rows in their setting, with ToolRet's per-query instruction before each query: BM25 (`bm25s-inst`) within 0.2 points in every cell, Qwen3-Embedding-0.6B (`qwen3-emb-inst`) within 0.4. Without the instruction, both score about 14 points lower. So Tool-REX's Table 2 was computed with the instruction, which leaks the gold label (FP2, `docs/data_audit.md` §4). The study does not use it (DEC-4).
@@ -10,6 +10,7 @@ Status (2026-12-09; details in §5):
   - Qwen3: passed, within 0.4 points in every cell, Web included.
   - Tool-Embed-0.6B: passed (`tool-embed-inst`, 2026-12-09), within 0.6 points in every cell, Web included. In the study setting it is 17.5 points lower: the same instruction effect.
   - BM25: Code and Customized within 0.5; Web 2.3 points high, proposed as explained by the data release (team decision, §5).
+- **FP4 scope (2026-12-13):** `d_errfb` is cut (DEC-15). Every remaining index view has caches and dev and test pools for all three retrievers (§7), so retrieval is complete for the freeze.
 - **The study's settings are unchanged** (DEC-4), so the FP3 pilot pools stand, and the test oracle is frozen from the existing Qwen3 `d0` cache (§7).
 
 ## 1. Sources
@@ -164,7 +165,7 @@ The logs show a tokenizer warning for tools longer than 8,192 tokens (longest ab
 
 ### E-B2 on the static index views (2026-12-06)
 
-`odtr retrieval compare` (study setting: `--gold gq`, all 7,960 queries, micro average). Mean with a 95% percentile CI from 10,000 paired bootstrap resamples over queries (seed `global_seed`), the paired delta against `d0` with its CI, and the queries fixed / broken at retrieval (some gold tool in the top 10: missed by `d0` and found by the view, or the reverse). Recall@10 counts the share of gold tools found, so it is not the fixed-minus-broken count. JSON: `$ODTR_DATA_ROOT/metrics/e-b2_static_views.json`. Tool-Embed and the generated views are added when their caches exist; `d_errfb` is also reported with `--exclude-split dev` (`PLAN.md` Phase 8).
+`odtr retrieval compare` (study setting: `--gold gq`, all 7,960 queries, micro average). Mean with a 95% percentile CI from 10,000 paired bootstrap resamples over queries (seed `global_seed`), the paired delta against `d0` with its CI, and the queries fixed / broken at retrieval (some gold tool in the top 10: missed by `d0` and found by the view, or the reverse). Recall@10 counts the share of gold tools found, so it is not the fixed-minus-broken count. JSON: `$ODTR_DATA_ROOT/metrics/e-b2_static_views.json`. Tool-Embed and the generated views are in the sections below. `d_errfb` was cut from FP4 (DEC-15), so it has no E-B2 row.
 
 | BM25 | Recall@10 [95% CI] | Δ vs `d0` [95% CI] | fixed / broken |
 |---|---|---|---|
@@ -232,7 +233,7 @@ BM25 2026-12-11; Qwen3 and Tool-Embed 2026-12-11, Delta jobs 25185842 and 251858
 - **Qwen3 is about level,** slightly below `d0` on Recall@10 in the study's micro average. Tool-REX's task averages move the other way for nDCG@10 (29.1 → 29.6), so the change is small either way.
 - Tool-REX's task averages (`--gold toolret`), nDCG@10 / Recall@10, `d0` → `d0_queries`: BM25 22.6 / 28.8 → 26.4 / 33.8; Qwen3 29.1 / 37.8 → 29.6 / 37.4; Tool-Embed 30.1 / 38.6 → 32.2 / 41.7.
 
-All three retrievers on `d_errfb` follow when its view and caches arrive.
+`d_errfb` was cut from FP4 (DEC-15, 2026-12-13): its generation could not finish in the Delta queue, so it is not indexed and E-B2 is complete with the seven index views above.
 
 ## 6. FP3 pilot retrieval settings
 
@@ -387,7 +388,7 @@ From `qwen3-emb` `d0` (DEC-3). Table from `odtr pools report`. "Gold injected" m
 - BM25 retrieved pools on `dcon` (2026-12-10, HO-8 in part), dev (300) and test (600): 34 pool files validate. The earlier files are byte-identical.
 - Qwen3 and Tool-Embed retrieved pools on `dcon` (2026-12-11), dev and test: all three `dcon` pool sets are done; 38 pool files validate.
 - BM25 retrieved pools on `d0_queries` (2026-12-11), dev and test: 40 pool files validate.
-- Qwen3 and Tool-Embed retrieved pools on `d0_queries` (2026-12-11), dev and test: 44 pool files validate. **Every index view except `d_errfb` now has pools for all three retrievers (HO-8).** Committed under `results/pilot/data/pools/`, where `make pilot-inputs` and the Delta jobs read them.
+- Qwen3 and Tool-Embed retrieved pools on `d0_queries` (2026-12-11), dev and test: 44 pool files validate. **Every index view now has pools for all three retrievers (HO-8 complete).** With `d_errfb` cut (DEC-15), this covers all 21 `unified` cells per selector in the FP4 blocks. Committed under `results/pilot/data/pools/`, where `make pilot-inputs` and the Delta jobs read them.
 
 | Split | Group | Pools | Gold injected | Rate |
 |---|---|---|---|---|
@@ -411,7 +412,7 @@ What still needs a GPU is run on NCSA Delta by Akshay (only he can log in). Ever
 | E-B1 Part 2, Tool-Embed | `tool-embed-inst`, `dfull` | Delta (queries only: reuses `indexes/tool-embed/dfull/doc_embeddings.npy`) | done 2026-12-09 (job 25140136, about 2 minutes of encoding) |
 | Generated views (Tue 8, after HO-7) | `qwen3-emb` and `tool-embed`, `d0_queries dcon` | Delta, right after generation (the full views are made there) | ~0.5 GPU-hours |
 | Generated views, BM25 (Tue 8) | `bm25`, `d0_queries dcon` | WS-B's Mac (Pyserini needs JDK 21, which `setup.sh` does not install on Delta): Akshay sends `views/d0_queries.parquet` and `views/dcon.parquet` | CPU, minutes |
-| `d_errfb` (Wed 9, after HO-11) | all three, `d_errfb` | as the generated views | as above |
+| `d_errfb` | all three, `d_errfb` | cut from FP4 (DEC-15, 2026-12-13); not run | — |
 
 On Delta, by hand (after `source scripts/delta/env.sh`, in a job on one A40; `HF_HUB_OFFLINE=1` in the job, so download first on the login node):
 
@@ -440,7 +441,6 @@ odtr retrieval evaluate --retriever tool-embed --view dfull --gold toolret --out
 odtr retrieval evaluate --retriever tool-embed-inst --view dfull --gold toolret --out "$ODTR_DATA_ROOT/metrics/tool-embed-inst_dfull.json"
 odtr retrieval build --retriever bm25 --view d0_queries --view dcon       # generated views, Mac
 odtr retrieval compare --retriever bm25 --retriever qwen3-emb --retriever tool-embed --out "$ODTR_DATA_ROOT/metrics/e-b2.json"   # E-B2
-odtr retrieval compare --retriever bm25 --view d_errfb --exclude-split dev --out "$ODTR_DATA_ROOT/metrics/e-b2_errfb_nondev.json"  # per retriever
 odtr pools build-retrieved --split dev --split test                         # skips E-B1-only caches
 odtr pools validate && odtr pools export --split dev --split test           # commit results/pilot/data/pools/
 ```
