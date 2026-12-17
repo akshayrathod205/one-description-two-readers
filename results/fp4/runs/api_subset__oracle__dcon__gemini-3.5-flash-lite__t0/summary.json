@@ -1,0 +1,15 @@
+{
+  "backend": "gemini-api openai-compatible (provider-managed (not disclosed))",
+  "completion_tokens": 1574,
+  "condition_id": "oracle/dcon",
+  "n_failures": 0,
+  "n_parse_failures": 2,
+  "n_records": 200,
+  "prompt_tokens": 352881,
+  "run_id": "api_subset__oracle__dcon__gemini-3.5-flash-lite__t0",
+  "selector": "gemini-3.5-flash-lite",
+  "selector_revision": "gemini-3.5-flash-lite",
+  "total_tokens": 354455,
+  "trial_id": 0,
+  "wall_clock_s": 101.161137
+}

@@ -1,0 +1,15 @@
+{
+  "backend": "gemini-api openai-compatible (provider-managed (not disclosed))",
+  "completion_tokens": 1470,
+  "condition_id": "unified/d0_whenlim/qwen3-emb",
+  "n_failures": 0,
+  "n_parse_failures": 6,
+  "n_records": 200,
+  "prompt_tokens": 496211,
+  "run_id": "api_subset__unified__d0_whenlim__qwen3-emb__gemini-3.5-flash-lite__t0",
+  "selector": "gemini-3.5-flash-lite",
+  "selector_revision": "gemini-3.5-flash-lite",
+  "total_tokens": 497681,
+  "trial_id": 0,
+  "wall_clock_s": 109.819026
+}

@@ -1,0 +1,22 @@
+{
+  "accuracy": 0.295,
+  "accuracy_by_category": {
+    "code": 0.164,
+    "customized": 0.254,
+    "web": 0.47
+  },
+  "accuracy_when_gold_seen": 0.686,
+  "gold_in_first_search": 0.395,
+  "gold_seen": 0.43,
+  "input_tokens": 729645,
+  "mean_latency_s": 6.71,
+  "mean_model_calls": 2.37,
+  "mean_searches": 1.35,
+  "outcomes": {
+    "no_decision": 1,
+    "no_suitable_tool": 32,
+    "selected": 167
+  },
+  "output_tokens": 9835,
+  "requests": 200
+}

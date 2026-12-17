@@ -1,0 +1,43 @@
+{
+  "git_commit": "7b2a2dcb3cefb942118e4d5d72b4f1aa0e066aff",
+  "run_id": "agent__api_subset__dfull-d0__gemini-3.5-flash-lite",
+  "settings": {
+    "card_max_chars": 6000,
+    "card_template_sha256": "e546ed09f441fd6eef4c1e1f49e2b06f0ae59ac0ed6cf260ba707237b4ae95ff",
+    "index_view": "dfull",
+    "k": 10,
+    "max_searches": 3,
+    "model": "gemini-3.5-flash-lite",
+    "model_entry": {
+      "api_key_env": "GEMINI_API_KEY",
+      "backend": "gemini-api",
+      "backend_version": "openai-compatible",
+      "base_url_env": "GEMINI_BASE_URL",
+      "context_length": 1048576,
+      "extra_body": {
+        "reasoning_effort": "minimal"
+      },
+      "model_id": "gemini-3.5-flash-lite",
+      "precision": "provider-managed (not disclosed)",
+      "snapshot": "gemini-3.5-flash-lite"
+    },
+    "prompt_sha256": "6b11a426e36ded220a4ab88aefe2bcca6d009dbb8ec4de6b567211fecab41670",
+    "prompt_view": "d0",
+    "search": {
+      "bm25s": {
+        "b": 0.75,
+        "k1": 1.5,
+        "method": "lucene",
+        "replication_only": true,
+        "stopwords": "en",
+        "type": "bm25s"
+      }
+    },
+    "split": "api_subset",
+    "view_sha256": {
+      "d0": "7a9d4c06de591821d504b1cec2d28aa8c671a7b2f82e58dcba8e659baf595e0c",
+      "dfull": "b65d6f80287cf65a67868a21a282b66553785d89675e67f69e93433e7f9466ef"
+    }
+  },
+  "started": "2026-12-15T17:48:56.445631+00:00"
+}

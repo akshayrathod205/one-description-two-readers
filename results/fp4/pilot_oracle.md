@@ -1,0 +1,26 @@
+| selector | condition_id | n_records | n_errors | n_parse_failures | accuracy | recall_at_10 | mean_prompt_tokens | mean_latency_s | wall_clock_s |
+|---|---|---|---|---|---|---|---|---|---|
+| gemini-3.5-flash-lite | oracle/d0 | 200 | 0 | 2 | 0.515 | - | 2244.850 | 0.510 | 25.608 |
+| gemini-3.5-flash-lite | oracle/d0_func | 200 | 0 | 2 | 0.535 | - | 2454.225 | 0.527 | 105.594 |
+| gemini-3.5-flash-lite | oracle/d0_pad | 200 | 0 | 2 | 0.530 | - | 2591.540 | 0.533 | 106.761 |
+| gemini-3.5-flash-lite | oracle/d0_queries | 200 | 0 | 2 | 0.535 | - | 3886.725 | 0.567 | 113.597 |
+| gemini-3.5-flash-lite | oracle/d0_tags | 200 | 0 | 2 | 0.535 | - | 2514.310 | 0.533 | 106.807 |
+| gemini-3.5-flash-lite | oracle/d0_whenlim | 200 | 0 | 1 | 0.535 | - | 2416.585 | 0.524 | 104.875 |
+| gemini-3.5-flash-lite | oracle/dcon | 200 | 0 | 2 | 0.495 | - | 1764.405 | 0.505 | 101.161 |
+| gemini-3.5-flash-lite | oracle/dfull | 200 | 0 | 1 | 0.520 | - | 2818.655 | 0.554 | 110.943 |
+| qwen3-1.7b-vllm | oracle/d0 | 600 | 0 | 32 | 0.375 | - | 2134.190 | 1.304 | 49.193 |
+| qwen3-1.7b-vllm | oracle/d0_func | 600 | 0 | 31 | 0.350 | - | 2337.930 | 1.441 | 54.453 |
+| qwen3-1.7b-vllm | oracle/d0_pad | 600 | 0 | 32 | 0.357 | - | 2474.592 | 1.577 | 59.499 |
+| qwen3-1.7b-vllm | oracle/d0_queries | 600 | 0 | 25 | 0.328 | - | 3719.350 | 2.455 | 92.813 |
+| qwen3-1.7b-vllm | oracle/d0_tags | 600 | 0 | 32 | 0.353 | - | 2398.185 | 1.496 | 56.598 |
+| qwen3-1.7b-vllm | oracle/d0_whenlim | 600 | 0 | 33 | 0.365 | - | 2286.538 | 1.437 | 54.426 |
+| qwen3-1.7b-vllm | oracle/dcon | 600 | 0 | 32 | 0.357 | - | 1728.450 | 1.082 | 40.890 |
+| qwen3-1.7b-vllm | oracle/dfull | 600 | 0 | 30 | 0.347 | - | 2688.008 | 1.711 | 64.911 |
+| qwen3-8b-vllm | oracle/d0 | 600 | 0 | 10 | 0.442 | - | 2134.190 | 5.168 | 194.959 |
+| qwen3-8b-vllm | oracle/d0_func | 600 | 0 | 11 | 0.458 | - | 2337.930 | 5.804 | 218.961 |
+| qwen3-8b-vllm | oracle/d0_pad | 600 | 0 | 10 | 0.450 | - | 2474.592 | 6.239 | 235.248 |
+| qwen3-8b-vllm | oracle/d0_queries | 600 | 0 | 14 | 0.443 | - | 3719.350 | 9.650 | 364.680 |
+| qwen3-8b-vllm | oracle/d0_tags | 600 | 0 | 11 | 0.458 | - | 2398.185 | 6.035 | 227.578 |
+| qwen3-8b-vllm | oracle/d0_whenlim | 600 | 0 | 12 | 0.452 | - | 2286.538 | 5.768 | 217.433 |
+| qwen3-8b-vllm | oracle/dcon | 600 | 0 | 14 | 0.433 | - | 1728.450 | 4.281 | 161.655 |
+| qwen3-8b-vllm | oracle/dfull | 600 | 0 | 13 | 0.460 | - | 2688.008 | 6.823 | 257.551 |

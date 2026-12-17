@@ -1,0 +1,15 @@
+{
+  "backend": "vllm 0.33.0 (bf16)",
+  "completion_tokens": 3485,
+  "condition_id": "unified/d0_func/tool-embed",
+  "n_failures": 0,
+  "n_parse_failures": 49,
+  "n_records": 600,
+  "prompt_tokens": 1228009,
+  "run_id": "test__unified__d0_func__tool-embed__qwen3-1.7b-vllm__t0",
+  "selector": "qwen3-1.7b-vllm",
+  "selector_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+  "total_tokens": 1231494,
+  "trial_id": 0,
+  "wall_clock_s": 47.398136
+}

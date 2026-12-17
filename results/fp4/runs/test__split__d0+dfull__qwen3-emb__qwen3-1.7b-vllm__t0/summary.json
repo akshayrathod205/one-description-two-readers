@@ -1,0 +1,15 @@
+{
+  "backend": "vllm 0.33.0 (bf16)",
+  "completion_tokens": 3916,
+  "condition_id": "split/d0+dfull/qwen3-emb",
+  "n_failures": 0,
+  "n_parse_failures": 31,
+  "n_records": 600,
+  "prompt_tokens": 1619008,
+  "run_id": "test__split__d0+dfull__qwen3-emb__qwen3-1.7b-vllm__t0",
+  "selector": "qwen3-1.7b-vllm",
+  "selector_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+  "total_tokens": 1622924,
+  "trial_id": 0,
+  "wall_clock_s": 64.674516
+}

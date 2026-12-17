@@ -1,0 +1,4 @@
+table,selector,condition_id,metric,value,ci_low,ci_high,p_value,n
+length_control,gemini-3.5-flash-lite,oracle/dfull,delta_acc_orc_vs_d0_pad,-0.01,-0.05,0.03,0.8145294189453125,200
+length_control,qwen3-1.7b-vllm,oracle/dfull,delta_acc_orc_vs_d0_pad,-0.01,-0.03,0.01,0.417692190836533,600
+length_control,qwen3-8b-vllm,oracle/dfull,delta_acc_orc_vs_d0_pad,0.01,-0.011666666666666667,0.03166666666666667,0.4613911821367651,600
