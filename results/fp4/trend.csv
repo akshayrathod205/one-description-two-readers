@@ -1,0 +1,7 @@
+table,selector,condition_id,metric,value,ci_low,ci_high,p_value,n
+trend,gemini-3.5-flash-lite,,spearman_recall_at_10_vs_acc_orc,0.12190414521983926,,,,21
+trend,gemini-3.5-flash-lite,,spearman_mrr_vs_acc_orc,0.1670285925362412,,,,21
+trend,qwen3-1.7b-vllm,,spearman_recall_at_10_vs_acc_orc,-0.23274569192948252,,,,21
+trend,qwen3-1.7b-vllm,,spearman_mrr_vs_acc_orc,-0.2201927530252721,,,,21
+trend,qwen3-8b-vllm,,spearman_recall_at_10_vs_acc_orc,0.16409538780840252,,,,15
+trend,qwen3-8b-vllm,,spearman_mrr_vs_acc_orc,0.27589887599141516,,,,15

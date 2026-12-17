@@ -1,0 +1,15 @@
+{
+  "backend": "vllm 0.33.0 (bf16)",
+  "completion_tokens": 3832,
+  "condition_id": "oracle/d0_whenlim",
+  "n_failures": 0,
+  "n_parse_failures": 12,
+  "n_records": 600,
+  "prompt_tokens": 1371923,
+  "run_id": "test__oracle__d0_whenlim__qwen3-8b-vllm__t0",
+  "selector": "qwen3-8b-vllm",
+  "selector_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "total_tokens": 1375755,
+  "trial_id": 0,
+  "wall_clock_s": 217.432713
+}

@@ -1,0 +1,193 @@
+{
+  "backend": "vllm 0.33.0 (bf16)",
+  "completed_at": "2026-12-15T19:54:20.960930Z",
+  "condition_id": "unified/dcon/qwen3-emb",
+  "config": {
+    "base": {
+      "data_paths": {
+        "cache": "cache",
+        "indexes": "indexes",
+        "pools": "pools",
+        "processed": "processed",
+        "raw": "raw",
+        "splits": "splits",
+        "views": "views"
+      },
+      "global_seed": 6983,
+      "k": 10,
+      "retrieval": {
+        "metric_cutoff": 10,
+        "oracle_retriever": "qwen3-emb",
+        "retrievers": {
+          "bm25": {
+            "type": "bm25"
+          },
+          "bm25s": {
+            "b": 0.75,
+            "k1": 1.5,
+            "method": "lucene",
+            "replication_only": true,
+            "stopwords": "en",
+            "type": "bm25s"
+          },
+          "bm25s-inst": {
+            "b": 0.75,
+            "k1": 1.5,
+            "method": "lucene",
+            "replication_only": true,
+            "stopwords": "en",
+            "toolret_instruction": "{instruction} {query}",
+            "type": "bm25s"
+          },
+          "qwen3-emb": {
+            "batch_size": 16,
+            "embedder": "qwen3-embedding-0.6b",
+            "max_batch_tokens": 16384,
+            "max_seq_length": 8192,
+            "query_instruction": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+            "type": "dense"
+          },
+          "qwen3-emb-inst": {
+            "batch_size": 16,
+            "doc_embeddings_from": "qwen3-emb",
+            "embedder": "qwen3-embedding-0.6b",
+            "max_batch_tokens": 16384,
+            "max_seq_length": 8192,
+            "query_instruction": "",
+            "replication_only": true,
+            "toolret_instruction": "Instruct: {instruction}\nQuery:{query}",
+            "type": "dense"
+          },
+          "tool-embed": {
+            "batch_size": 16,
+            "embedder": "tool-embed-0.6b",
+            "max_batch_tokens": 16384,
+            "max_seq_length": 8192,
+            "query_instruction": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+            "type": "dense"
+          },
+          "tool-embed-inst": {
+            "batch_size": 16,
+            "doc_embeddings_from": "tool-embed",
+            "embedder": "tool-embed-0.6b",
+            "max_batch_tokens": 16384,
+            "max_seq_length": 8192,
+            "query_instruction": "",
+            "replication_only": true,
+            "toolret_instruction": "Instruct: {instruction}\nQuery:{query}",
+            "type": "dense"
+          }
+        },
+        "top_n": 100
+      },
+      "runs_dir": "runs",
+      "selection": {
+        "card_max_chars": 6000,
+        "card_template": "prompts/card_template.txt",
+        "max_tokens": 64,
+        "system_prompt": "prompts/selector_system.txt",
+        "temperature": 0
+      },
+      "views": {
+        "generation": {
+          "dcon_keep_keys": [
+            "parameters",
+            "required",
+            "required_parameters",
+            "optional_parameters",
+            "doc_arguments",
+            "api_arguments",
+            "inputs",
+            "outputs",
+            "output"
+          ],
+          "example_queries_key": "example_queries",
+          "generator": "qwen3-8b-vllm",
+          "max_tokens": 1024,
+          "n_example_queries": 5,
+          "prompts": {
+            "d0_queries": "prompts/gen_example_queries.txt",
+            "d_errfb": "prompts/gen_error_feedback.txt",
+            "d_errfb_guidelines": "prompts/gen_error_feedback_guidelines.txt",
+            "dcon": "prompts/gen_dcon.txt"
+          },
+          "temperature": 0
+        },
+        "padding": {
+          "filler": "This sentence is filler and carries no information.",
+          "key": "padding",
+          "match_view": "dfull"
+        },
+        "profile_fields": {
+          "d0_func": [
+            "function"
+          ],
+          "d0_tags": [
+            "tags"
+          ],
+          "d0_whenlim": [
+            "when_to_use",
+            "limitation"
+          ],
+          "dfull": [
+            "function",
+            "tags",
+            "when_to_use",
+            "limitation"
+          ]
+        }
+      }
+    },
+    "run": {
+      "index_view": "dcon",
+      "pool_type": "retrieved",
+      "prompt_view": "dcon",
+      "retriever": "qwen3-emb",
+      "selector": "qwen3-8b-vllm",
+      "split": "test"
+    }
+  },
+  "config_hash": "fd2cb306f598dbf9693302d766e2c519cc56f2a312d3683809d4710367f1e275",
+  "created_at": "2026-12-15T19:51:33.773187Z",
+  "data_hashes": {
+    "pools/retrieved/qwen3-emb/dcon/test.jsonl": "fcda029e81ee0112ac5a0721a5e977496fb495ac4c7a263201db355aa1091dfb",
+    "splits/test.jsonl": "9912d402320690eb2f385955a878faff5e11236ff162aaf03b17159c9911a8ad",
+    "views/dcon.parquet": "a4fccb67bbf0ef8873a84e5446243dd2bcc61cb6c2bfc61bfba4ef282690cfa5"
+  },
+  "git_commit": "7b2a2dcb3cefb942118e4d5d72b4f1aa0e066aff",
+  "git_dirty": false,
+  "hardware": {
+    "machine": "x86_64",
+    "platform": "Linux-5.14.0-570.154.1.el9_6.x86_64-x86_64-with-glibc2.34",
+    "python": "3.12.16"
+  },
+  "models": {
+    "qwen3-8b-vllm": {
+      "backend": "vllm",
+      "backend_version": "0.33.0",
+      "context_length": 32768,
+      "extra_body": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "model_id": "Qwen/Qwen3-8B",
+      "precision": "bf16",
+      "revision": "b968826d9c46dd6066d109eabc6255188de91218"
+    }
+  },
+  "n_expected": 600,
+  "owner": "arathod2",
+  "prompt_hashes": {
+    "prompts/card_template.txt": "e546ed09f441fd6eef4c1e1f49e2b06f0ae59ac0ed6cf260ba707237b4ae95ff",
+    "prompts/selector_system.txt": "3e064a373a2c82ac17b89485cc13d8d0e91bc612a232feeb7bc68a483f029ad6"
+  },
+  "run_id": "test__unified__dcon__qwen3-emb__qwen3-8b-vllm__t0",
+  "seeds": {
+    "global_seed": 6983
+  },
+  "selector": "qwen3-8b-vllm",
+  "selector_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "status": "complete",
+  "trial_id": 0
+}

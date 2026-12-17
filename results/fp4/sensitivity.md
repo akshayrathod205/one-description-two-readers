@@ -1,0 +1,23 @@
+| selector | condition_id | n | discordant_rate | mde_n200 | mde_n200_approx | mde_n600 | mde_n600_approx |
+|---|---|---|---|---|---|---|---|
+| gemini-3.5-flash-lite | oracle/d0_func | 200 | 0.040 | 0.040 | 0.040 | - | - |
+| gemini-3.5-flash-lite | oracle/d0_pad | 200 | 0.075 | 0.055 | 0.054 | - | - |
+| gemini-3.5-flash-lite | oracle/d0_queries | 200 | 0.090 | 0.061 | 0.059 | - | - |
+| gemini-3.5-flash-lite | oracle/d0_tags | 200 | 0.070 | 0.053 | 0.052 | - | - |
+| gemini-3.5-flash-lite | oracle/d0_whenlim | 200 | 0.070 | 0.053 | 0.052 | - | - |
+| gemini-3.5-flash-lite | oracle/dcon | 200 | 0.090 | 0.061 | 0.059 | - | - |
+| gemini-3.5-flash-lite | oracle/dfull | 200 | 0.065 | 0.051 | 0.051 | - | - |
+| qwen3-1.7b-vllm | oracle/d0_func | 600 | 0.065 | - | - | 0.030 | 0.029 |
+| qwen3-1.7b-vllm | oracle/d0_pad | 600 | 0.085 | - | - | 0.034 | 0.033 |
+| qwen3-1.7b-vllm | oracle/d0_queries | 600 | 0.123 | - | - | 0.041 | 0.040 |
+| qwen3-1.7b-vllm | oracle/d0_tags | 600 | 0.062 | - | - | 0.029 | 0.028 |
+| qwen3-1.7b-vllm | oracle/d0_whenlim | 600 | 0.037 | - | - | 0.023 | 0.022 |
+| qwen3-1.7b-vllm | oracle/dcon | 600 | 0.112 | - | - | 0.039 | 0.038 |
+| qwen3-1.7b-vllm | oracle/dfull | 600 | 0.075 | - | - | 0.032 | 0.031 |
+| qwen3-8b-vllm | oracle/d0_func | 600 | 0.047 | - | - | 0.026 | 0.025 |
+| qwen3-8b-vllm | oracle/d0_pad | 600 | 0.058 | - | - | 0.029 | 0.028 |
+| qwen3-8b-vllm | oracle/d0_queries | 600 | 0.075 | - | - | 0.032 | 0.031 |
+| qwen3-8b-vllm | oracle/d0_tags | 600 | 0.040 | - | - | 0.024 | 0.023 |
+| qwen3-8b-vllm | oracle/d0_whenlim | 600 | 0.040 | - | - | 0.024 | 0.023 |
+| qwen3-8b-vllm | oracle/dcon | 600 | 0.092 | - | - | 0.036 | 0.035 |
+| qwen3-8b-vllm | oracle/dfull | 600 | 0.065 | - | - | 0.030 | 0.029 |

@@ -1,0 +1,15 @@
+{
+  "backend": "gemini-api openai-compatible (provider-managed (not disclosed))",
+  "completion_tokens": 1302,
+  "condition_id": "unified/d0/tool-embed",
+  "n_failures": 0,
+  "n_parse_failures": 3,
+  "n_records": 200,
+  "prompt_tokens": 378435,
+  "run_id": "api_subset__unified__d0__tool-embed__gemini-3.5-flash-lite__t0",
+  "selector": "gemini-3.5-flash-lite",
+  "selector_revision": "gemini-3.5-flash-lite",
+  "total_tokens": 379737,
+  "trial_id": 0,
+  "wall_clock_s": 106.890603
+}

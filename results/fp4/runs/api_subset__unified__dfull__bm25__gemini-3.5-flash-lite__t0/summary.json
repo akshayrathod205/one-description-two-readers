@@ -1,0 +1,15 @@
+{
+  "backend": "gemini-api openai-compatible (provider-managed (not disclosed))",
+  "completion_tokens": 1469,
+  "condition_id": "unified/dfull/bm25",
+  "n_failures": 0,
+  "n_parse_failures": 11,
+  "n_records": 200,
+  "prompt_tokens": 911670,
+  "run_id": "api_subset__unified__dfull__bm25__gemini-3.5-flash-lite__t0",
+  "selector": "gemini-3.5-flash-lite",
+  "selector_revision": "gemini-3.5-flash-lite",
+  "total_tokens": 913139,
+  "trial_id": 0,
+  "wall_clock_s": 27.891529
+}
