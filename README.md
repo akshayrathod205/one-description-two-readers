@@ -2,7 +2,7 @@
 
 CS 6983 (Agentic AI), Group VII. Do tool-description edits that help an embedding retriever hurt the LLM that selects among the retrieved tools, and do separate index and prompt descriptions avoid the trade-off?
 
-The technical spec is `PLAN.md`. Who owns what, the milestones, and the handoffs are in `TEAM.md`. Your own tasks are in `workstreams/WS-x_*.md`.
+The technical spec, including the hypotheses, conditions and the rules every run follows, is `PLAN.md`. `TEAM.md` and `workstreams/` record how the four authors divided the work.
 
 **Final results (FP5 paper):** every run record behind the paper is committed under `results/fp4/`, and every table can be rebuilt from those records without a GPU, data or API key. See [Reproduce the paper's results](#reproduce-the-papers-results).
 
@@ -54,7 +54,7 @@ The technical spec is `PLAN.md`. Who owns what, the milestones, and the handoffs
 
 ## Get the raw data (once per machine)
 
-The data is never committed. Each member downloads the raw datasets once into `$ODTR_DATA_ROOT/raw/`, then rebuilds the processed data and the views with `make` in a few seconds. Sources and hashes are in `docs/data_audit.md` §1.
+The data is never committed. Download the raw datasets once into `$ODTR_DATA_ROOT/raw/`, then rebuild the processed data and the views with `make` in a few seconds. Sources and hashes are in `docs/data_audit.md` §1.
 
 You need [Git LFS](https://git-lfs.com) (`git lfs install`, once). Each clone is pinned to the exact revision we audited:
 
@@ -98,7 +98,7 @@ Every command goes through the `odtr` CLI. The `Makefile` wraps the common ones:
 | `make analyze RUNS=<dir>` | tables from run logs into `results/` |
 | `uv run odtr --help` | every command, including ones without a make target |
 
-`make freeze` is for the team only, after the all-member sign-off (`PLAN.md` §3, Rule 4).
+`make freeze` records the frozen configuration. The authors ran it once, before any test-split run (`PLAN.md` §3, Rule 4), and it should not be rerun.
 
 ## Reproduce the paper's results
 
@@ -125,7 +125,9 @@ This rewrites the committed tables in `results/fp4/` with identical content. Whe
 | Agent | `agent.md` |
 | Run list and completeness | `run_registry.csv` |
 
-The retrieval table (Recall@10 over all 7,960 queries, paired bootstrap against `d0`) is computed from the retrieval caches, not from run records, so it needs step 2 first: `uv run odtr retrieval compare --help`, with the settings in `docs/replication.md`.
+The retrieval table (Recall@10 over all 7,960 queries, paired bootstrap against `d0`, fixed/broken counts) is in `docs/replication.md` §5. It is computed from the retrieval caches, not from run records, so recomputing it needs step 2: `uv run odtr retrieval compare --help`.
+
+The candidate pools every run read are committed too: `results/pilot/data/pools/retrieved/<retriever>/<view>/{dev,test}.jsonl` for all 7 views × 3 retrievers, and the frozen oracle pools in `results/pilot/data/pools/oracle/` (despite the folder name, these are the final pools, not only the pilot's). `make pilot-inputs` copies them into `$ODTR_DATA_ROOT`, so the selector runs in step 3 can be repeated without rebuilding retrieval.
 
 **What is in the records.** Each run directory (`results/fp4/runs/<run_id>/`) holds `records.jsonl` (one line per query: the candidates in shown order, the retrieved list with gold ranks, the injection flag, raw and parsed output, `correct`, tokens, latency), `manifest.json` and `summary.json`. Run IDs read `<split>__<pool type>__<views>__[<retriever>__]<selector>__t0`. Agent runs (`results/fp4/agent/<run_id>/records.jsonl`) store each request's full trajectory: every search query, what it returned, and the final answer; print one with `uv run odtr agent show --help`.
 
@@ -233,6 +235,8 @@ uv run odtr views build                  # make views
 Known issue: with Git's default Windows setting `core.autocrlf=true`, `tests/test_contracts.py::test_fixture_manifests_verify` fails, because line endings change the fixture files' hashes. Every other test should pass. A fix (`.gitattributes`) is pending with WS-0.
 
 ## How we work
+
+This section is the authors' internal workflow during the project, kept for the record. You don't need it to reproduce the results.
 
 ### One branch per task
 
